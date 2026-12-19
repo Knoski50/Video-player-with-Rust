@@ -1,0 +1,122 @@
+# Alara
+
+[Download the latest Windows x64 release](https://github.com/Knoski50/Video-player-with-Rust/releases/latest) · [Changelog](CHANGELOG.md) · [Shortcuts](SHORTCUTS.md)
+
+Alara is a local-first desktop media player written in Rust. It uses egui for the interface and libmpv with FFmpeg for playback.
+
+## Run on Windows x64
+
+1. Extract the entire portable ZIP to a folder you can write to.
+2. Run `alara.exe`. The DLLs must stay next to the executable.
+3. Drop files or a folder onto the window, or use the **Open** menu.
+
+Playback settings, window geometry, shortcuts, and the latest 40 media entries live in `alara.json` beside the executable. Alara imports an existing `still-player.json` in the same folder when it first runs without its own settings file. The `screenshots` folder is created there on first capture. You can also open media from the command line with `alara.exe "D:\Media\clip.mkv"`.
+
+### Launch screen
+
+Alara shows its silver mark on black while the playback engine starts. The logo dissolves over the live player in 180 ms without delaying playback. Disable **Settings → Playback → Show logo while starting** to skip the mark. Existing startup preferences carry over. The libmpv client initializes on a worker and the window thread attaches its OpenGL context.
+
+### Motion
+
+Enable **Settings → Playback → Reduce motion** for instant transitions. Alara also checks Windows Animation effects at launch and when the window regains focus. Either preference can disable motion. The static startup logo has its own switch.
+
+### Playback controls
+
+The video spans the window beneath floating glass controls. Move the pointer or use a playback shortcut to reveal them. The controls begin fading after 2.5 seconds of inactivity and stay visible while you scrub or use an open menu. Turn this off under **Settings → Playback → Auto-hide playback controls**.
+
+The middle circles play or pause and seek 10 seconds in either direction. The existing seek shortcuts still use their original intervals. Drag the thin timeline to scrub, use the slider in the upper-right volume capsule, or click its speaker icon to mute. The lower-right capsule opens subtitles, audio tracks, playback speed, and fullscreen. Right-click the video for previous or next file, stop, frame stepping, aspect ratio, and screenshots.
+
+### Play media
+
+Open files or a folder to start a new playlist. **Playlist → Add files** appends to the current queue. Folder loading scans one level in alphabetical order. Select a row to play it, or use its × button to remove it. **Repeat** offers Off, One, and All. **Shuffle** avoids playing an item twice in a pass through the queue. **Open → Recently played** reopens earlier files. Resume remembers meaningful positions and starts completed files from the beginning.
+
+The player accepts libmpv-supported local media, including MP4, MKV, AVI, MOV, WebM, WMV, MPEG, TS, FLV, MP3, AAC, WAV, FLAC, and Ogg. FFmpeg provides H.264, HEVC, AV1, VP8, and VP9 decoding. Playback resolution and hardware decoding depend on the decoder, GPU driver, and video characteristics.
+
+Use **Audio tracks** and **Subtitles** for track selection. The **Subtitles** menu also accepts an external subtitle file. You can also drop a subtitle onto an active video. Same-basename subtitles in the media folder are detected automatically. Supported subtitle formats include SRT, ASS, SSA, and WebVTT. **Settings** contains audio delay, subtitle delay, subtitle size and position, aspect ratio, volume amplification up to 200%, and hardware-decoding controls. The right-click menu contains frame stepping. See [Keyboard shortcuts](SHORTCUTS.md).
+
+## Alara menu
+
+Click the A in the upper left. The menu slides back up after 2.5 seconds of inactivity. The gear opens Settings below it. Press Esc to close a menu. Volume keys and the volume slider display a percentage.
+
+- **Loop** cycles Off, One and All. **A–B loop** sets the first point, then the second, then clears both.
+- **Record clip** marks a starting timestamp in a local file. Choose **Stop and save recording** at a later timestamp. Keep Alara open while FFmpeg saves an MP4 video or FLAC audio file in the recordings folder beside settings. The clip follows source timestamps, so seeking changes the interval. Player effects, overlays and external tracks are excluded. Stop the recording before quitting.
+- **Set frame as wallpaper** on Windows sets the current video frame as a static desktop background. Alara keeps Alara-wallpaper.png beside settings. Other systems save the frame only.
+- **Sound visualization** uses audio-only media. Choose spectrum bars, waveform, spectrogram or Off. Processing runs only while selected and resets on file change. **Stereo mode** selects original, mono, either channel or swapped channels.
+- **End** stops playback and leaves the queue intact. Press it again to restart the first item from zero. Press comma or period to step back or forward one frame. These keys can be reassigned in Settings under Shortcuts.
+
+## Sound
+
+Open **Settings → Sound** during playback. No additional sound filters run by default. Bypass retains your adjustments. Reset sound restores the defaults. Lower the preamp if you hear clipping, especially with two-pass processing or volume above 100%. The peak limiter works inside the effects chain, before player volume.
+
+- **Equalizer** has 20 Alara presets, a preamp, two-pass mode and ten bands from 60 Hz to 16 kHz. Selecting a preset also sets the preamp. Adjusting a band enables the EQ.
+- **Dynamics** offers ReplayGain by track or album for tagged sources, dynamic normalization and a compressor with peak or RMS detection, knee, threshold, ratio, attack, release and makeup gain.
+- **Tone** adjusts pitch independently of speed, bass and high-pass and low-pass cutoffs. A zero cutoff disables that filter.
+- **Space** controls channel routing, balance, stereo width, headphones, widening, rotation, center cancellation, room reflections, echo, chorus, phaser and tremolo. Center cancellation also removes other centered sounds. Room reflections use short echoes. Stereo effects can downmix surround audio.
+- **Output** selects an available device for this session. Playback settings include pitch correction when changing speed.
+
+Audio changes take effect after a brief pause in adjustment. Some effects add latency or change sample rate. Bypass them to compare.
+
+## Video and tools
+
+**Video** includes color adjustments, grayscale, zoom, rotation, deinterlacing, crop, sharpen, denoise, mirror, flip, negative and sepia. CPU filters can increase power use. Reset video clears them. **Playback** includes subtitle speed, bold, color and background for compatible text subtitles.
+
+**Tools** offers external audio, a sleep timer that pauses playback, frame stepping, chapter navigation, time jumps, A–B looping, persistent local bookmarks and track information. Set A while playing, then set B later in the same file. Clear cancels the loop. Save playlist writes local paths in the playlists folder. Open UTF-8 M3U or M3U8 files like media. Playlists must contain supported local files. URLs and nested playlists are excluded.
+
+**Convert / export** runs FFmpeg on the original local file in a background worker. Select MP4, MKV, MP3, FLAC or WAV. Set both loop points first to export a segment. MKV copies streams so clip boundaries depend on keyframes. Other formats re-encode. Player effects are excluded. Keep the player open and check the exports folder beside settings. Windows includes ffmpeg.exe. Linux uses ffmpeg on PATH.
+
+## Optional BitTorrent streaming on Windows
+
+Regular playback works offline. Torrent playback is an explicit separate launcher and needs Python 3.12 x64 with Tk and the Python launcher. Install the optional binding once from a terminal in the extracted folder with:
+
+```powershell
+py -3.12 -m venv .torrent-env
+.\.torrent-env\Scripts\python.exe -m pip install libtorrent==2.1.3
+```
+
+Open **Stream Torrent.cmd**, choose a local .torrent file, select the media if prompted and review the sharing notice. The companion requests pieces near playback, then serves verified ranges over a random loopback port in a separate Alara window. Allow enough temporary space for the selected file. Availability depends on peers and buffering can take time. Only use media you have permission to share.
+
+**Privacy** Peers can see your IP and the client uploads pieces. Pausing or stopping playback leaves the companion active. Close the new player window to stop the companion and clean up temporary files. Unexpected termination may leave temporary data. Local peer discovery, UPnP, NAT-PMP and web seeds are disabled. Magnet links and general network playback are unsupported.
+
+## Scope
+
+This build covers common local playback, audio processing, picture adjustments and export. It does not implement every VLC feature. Disc menus, capture devices, screen recording, extensions, some advanced effect modules remain outside this build. No radio or LAN browsing is included.
+
+## Build
+
+Install the current stable Rust toolchain. The bundled lockfile pins Rust dependencies. The runtime uses the libmpv 2.x client API and the `loadfile` form supported by mpv 0.38 and newer.
+
+### Windows build and package
+
+Install MinGW-w64 GCC and binutils (including `windres`) and put the toolchain’s `bin` directory on PATH. Install the Rust GNU target, then pass the path to the extracted portable release as the runtime directory. The script verifies its DLLs against the runtime manifest and stages a fresh executable with its licenses and DLLs.
+
+```powershell
+rustup target add x86_64-pc-windows-gnu
+.\build-windows.ps1 -RuntimeDirectory C:\Downloads\Alara -OutputDirectory .\dist
+```
+
+To build the executable alone, run `cargo build --release --locked --target x86_64-pc-windows-gnu`. Keep `libmpv-2.dll` and its dependency DLLs beside the new executable before running it. The release uses MSYS2's UCRT64 libmpv and FFmpeg binary packages. See [Third-party notices](THIRD-PARTY.md) for versions, source and licenses. The runtime directory also needs ucrt64/bin/ffmpeg.exe from the pinned MSYS2 FFmpeg package. Runtime DLLs can be reconstructed from the packages listed in the manifest.
+
+### Linux development and verification
+
+Install `libmpv2` (or your distribution's equivalent), OpenGL and X11 libraries, an audio output, and Zenity for the file chooser. For Debian 13 the core packages are `libmpv2 libgl1 libxkbcommon-x11-0 zenity`. Run the release on an X11 display.
+
+```sh
+cargo check --locked
+cargo build --release --locked
+./target/release/alara /path/to/a/video.mp4
+```
+
+Set `ALARA_SETTINGS` to an absolute JSON path to use a different settings location. Set `ALARA_MPV_LOG=1` to enable libmpv diagnostic output on a console.
+
+## Implementation
+
+- `mpv.rs` owns libmpv's client handle. Playback requests use asynchronous commands. Observed properties update the controls without synchronous decoder calls.
+- `video.rs` owns libmpv's render context on the OpenGL thread. libmpv renders the full video area beneath the interface. Opening the playlist leaves the video viewport in place. Normal presentation does not read video frames into application memory.
+- `app.rs` manages playback state, the queue, and persistence. `ui.rs` lays out playback controls and menus. `glass.rs` paints their capsule surfaces, gradients, shadows, icons and sliders using egui geometry. `hotkeys.rs`, `preferences.rs`, and `files.rs` handle bindings, JSON settings, and file selection.
+- Windows uses the system OpenGL driver and a native file picker. libmpv selects compatible decoding backends and can fall back to software. Hardware decode paths that require copy-back may transfer frames via system memory.
+- File selection passes validated filesystem paths. libmpv's script loading, online helpers, and external media references are disabled. FFmpeg's demuxer protocol allowlist restricts it to file, crypto, and data. The application contains no account, telemetry, or update services.
+- The interface sleeps when idle and wakes on input or libmpv updates. The release profile enables thin LTO and strips symbols.
+
+See [Verification and limitations](PERFORMANCE.md) for measured results.
+
+The editable logo and flattened PNG are in `assets/`, alongside the multi-resolution ICO. The portable package includes these assets in `brand/`.

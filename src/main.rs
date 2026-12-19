@@ -1,0 +1,82 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod app;
+mod brand;
+mod effects;
+mod files;
+mod glass;
+mod hotkeys;
+mod mpv;
+mod preferences;
+mod startup;
+mod ui;
+mod video;
+
+use eframe::egui;
+use std::path::PathBuf;
+
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Alara: {error}");
+            #[cfg(windows)]
+            rfd::MessageDialog::new()
+                .set_title(brand::NAME)
+                .set_description(error.to_string())
+                .set_level(rfd::MessageLevel::Error)
+                .show();
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let executable = std::env::current_exe()?;
+    let override_path = std::env::var_os("ALARA_SETTINGS")
+        .or_else(|| std::env::var_os("STILL_SETTINGS"))
+        .map(PathBuf::from);
+    let settings_path = override_path
+        .clone()
+        .unwrap_or_else(|| executable.with_file_name("alara.json"));
+    let legacy_path = executable.with_file_name("still-player.json");
+    let load_path = if override_path.is_none() && !settings_path.exists() && legacy_path.is_file() {
+        &legacy_path
+    } else {
+        &settings_path
+    };
+    let (settings, issue) = preferences::Preferences::load(load_path);
+    let paths = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_app_id(brand::NAME)
+        .with_icon(brand::Brand::icon()?)
+        .with_inner_size(settings.size)
+        .with_min_inner_size([560.0, 360.0])
+        .with_drag_and_drop(true);
+    if let Some(position) = settings.position {
+        viewport = viewport
+            .with_position(position)
+            .with_clamp_size_to_monitor_size(true);
+    }
+    let options = eframe::NativeOptions {
+        viewport,
+        renderer: eframe::Renderer::Glow,
+        vsync: true,
+        persist_window: false,
+        ..Default::default()
+    };
+    eframe::run_native(
+        brand::NAME,
+        options,
+        Box::new(move |context| {
+            Ok(Box::new(startup::Startup::new(
+                context,
+                settings,
+                settings_path,
+                issue,
+                paths,
+            )?))
+        }),
+    )?;
+    Ok(())
+}

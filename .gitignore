@@ -1,0 +1,14 @@
+/target/
+/dist/
+/still-player.json
+/still-player.json.tmp
+/screenshots/
+
+/alara.json
+/alara.json.tmp
+/exports/
+/playlists/
+/recordings/
+/Alara-wallpaper.png
+/.torrent-env/
+__pycache__/

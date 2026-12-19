@@ -1,0 +1,233 @@
+use crate::{app::App, brand::Brand, mpv::Player, preferences::Preferences, ui};
+use eframe::{
+    egui::{self, Align, Color32, Frame, Layout, UiBuilder},
+    glow,
+};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, OnceLock,
+        mpsc::{self, Receiver, TryRecvError},
+    },
+};
+
+pub(crate) struct Startup {
+    brand: Brand,
+    dissolve: Option<std::time::Instant>,
+    system_reduced: bool,
+    focused: bool,
+    first_paint: Option<Arc<OnceLock<()>>>,
+    engine: Receiver<Result<Player, String>>,
+    initial_settings: Option<(Preferences, PathBuf, Option<String>)>,
+    paths: Vec<PathBuf>,
+    app: Option<App>,
+    error: Option<String>,
+}
+
+impl Startup {
+    pub(crate) fn new(
+        creation: &eframe::CreationContext<'_>,
+        settings: Preferences,
+        settings_path: PathBuf,
+        issue: Option<String>,
+        paths: Vec<PathBuf>,
+    ) -> Result<Self, String> {
+        let context = creation.egui_ctx.clone();
+        ui::style(&context);
+        #[cfg(windows)]
+        crate::brand::apply_taskbar_icon(creation);
+
+        let show_logo = settings.startup_animation;
+        let brand = Brand::new(&context)?;
+        let (send, engine) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("alara-playback-init".into())
+            .spawn(move || {
+                let player = Player::new(&context);
+                let _ = send.send(player);
+                context.request_repaint();
+            })
+            .map_err(|error| format!("Cannot start the playback engine: {error}"))?;
+        Ok(Self {
+            brand,
+            dissolve: None,
+            system_reduced: system_reduced_motion(),
+            focused: false,
+            first_paint: show_logo.then(|| Arc::new(OnceLock::new())),
+            engine,
+            initial_settings: Some((settings, settings_path, issue)),
+            paths,
+            app: None,
+            error: None,
+        })
+    }
+
+    fn initialize(&mut self, context: &egui::Context) {
+        let result = match self.engine.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                Err("Playback initialization ended unexpectedly".into())
+            }
+        };
+        if let Some((settings, path, issue)) = self.initial_settings.take() {
+            match result.and_then(|player| App::new(context, player, settings, path, issue)) {
+                Ok(app) => self.app = Some(app),
+                Err(error) => {
+                    eprintln!("Alara: {error}");
+                    self.error = Some(error);
+                }
+            }
+        }
+    }
+
+    fn status(&self, context: &egui::Context) {
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(Color32::BLACK))
+            .show(context, |ui| {
+                let rect = ui.max_rect();
+                let logo = Brand::hero(rect);
+                if let Some(done) = &self.first_paint {
+                    paint_logo(&self.brand, ui.painter(), rect);
+                    if done.get().is_none() {
+                        // A discarded layout pass must not count as a presented frame.
+                        let done = done.clone();
+                        let ctx = context.clone();
+                        ui.painter().add(egui::PaintCallback {
+                            rect,
+                            callback: Arc::new(eframe::egui_glow::CallbackFn::new(move |_, _| {
+                                if done.set(()).is_ok() {
+                                    ctx.request_repaint();
+                                }
+                            })),
+                        });
+                    }
+                    return;
+                }
+                if self.error.is_none() {
+                    return;
+                }
+                self.brand.lockup(ui.painter(), logo, 1.0);
+                let mut below = rect;
+                below.min.y = logo.bottom() - 6.0;
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(below)
+                        .layout(Layout::top_down(Align::Center)),
+                    |ui| {
+                        if let Some(error) = &self.error {
+                            ui.label("Alara could not start the playback engine.");
+                            ui.weak(error);
+                            if ui.button("Close").clicked() {
+                                context.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                        }
+                    },
+                );
+            });
+    }
+}
+
+impl eframe::App for Startup {
+    fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        let waiting_for_frame = self
+            .first_paint
+            .as_ref()
+            .is_some_and(|done| done.get().is_none());
+        if !waiting_for_frame && self.initial_settings.is_some() {
+            // eframe's single Glow viewport makes the window GL context
+            // current before update. Only the client handle comes from the worker.
+            self.initialize(context);
+        }
+
+        if self.app.is_none() {
+            self.paths.extend(context.input(|input| {
+                input
+                    .raw
+                    .dropped_files
+                    .iter()
+                    .filter_map(|file| file.path.clone())
+                    .collect::<Vec<_>>()
+            }));
+        }
+        let focused = context.input(|i| i.focused);
+        if focused && !self.focused {
+            self.system_reduced = system_reduced_motion();
+        }
+        self.focused = focused;
+        if self.app.is_some() && self.first_paint.is_some() {
+            self.dissolve = Some(std::time::Instant::now());
+        }
+        if self.app.is_some() || self.error.is_some() {
+            self.first_paint = None;
+        }
+        if let Some(app) = &mut self.app {
+            let reduced = self.system_reduced || app.settings.reduce_motion;
+            if reduced != (context.style().animation_time == 0.0) {
+                context.style_mut(|s| s.animation_time = if reduced { 0.0 } else { 0.15 });
+            }
+            app.open_startup_files(context, std::mem::take(&mut self.paths));
+            app.update(context, &self.brand);
+            if let Some(start) = self.dissolve {
+                let t = start.elapsed().as_secs_f32() / 0.18;
+                if reduced || t >= 1.0 {
+                    self.dissolve = None;
+                } else {
+                    let mut paint = context.layer_painter(egui::LayerId::new(
+                        egui::Order::Tooltip,
+                        egui::Id::new("launch dissolve"),
+                    ));
+                    paint.set_opacity(1.0 - t * t * (3.0 - 2.0 * t));
+                    let view = context.content_rect();
+                    paint.rect_filled(view, 0, Color32::BLACK);
+                    paint_logo(&self.brand, &paint, view);
+                    context.request_repaint();
+                }
+            }
+        } else {
+            self.status(context);
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&glow::Context>) {
+        if let Some(app) = &mut self.app {
+            app.on_exit(gl);
+        }
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0, 0.0, 0.0, 1.0]
+    }
+}
+
+fn paint_logo(brand: &Brand, paint: &egui::Painter, rect: egui::Rect) {
+    let side = (rect.height() * 0.16).clamp(60.0, 108.0);
+    brand.paint_mark(
+        paint,
+        egui::Rect::from_center_size(rect.center(), egui::vec2(side, side * 0.774)),
+    );
+}
+
+fn system_reduced_motion() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
+        };
+        let mut enabled = 1i32;
+        // SPI_GETCLIENTAREAANIMATION writes a Win32 BOOL to the supplied pointer.
+        let success = unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                (&mut enabled as *mut i32).cast(),
+                0,
+            )
+        };
+        success != 0 && enabled == 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}

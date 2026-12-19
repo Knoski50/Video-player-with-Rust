@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 -24 256 256" role="img" aria-labelledby="title">
+  <title id="title">Alara</title>
+  <defs>
+    <linearGradient id="silver" x1="32" y1="5" x2="223" y2="197" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8b8b8b"/>
+      <stop offset=".19" stop-color="#fafafa"/>
+      <stop offset=".32" stop-color="#c9c9c9"/>
+      <stop offset=".435" stop-color="#757575"/>
+      <stop offset=".485" stop-color="#adadad"/>
+      <stop offset=".52" stop-color="#ffffff"/>
+      <stop offset=".56" stop-color="#e2e2e2"/>
+      <stop offset=".68" stop-color="#b0b0b0"/>
+      <stop offset=".82" stop-color="#eeeeee"/>
+      <stop offset="1" stop-color="#8b8b8b"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2=".86" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".29" stop-color="#d8d8d8"/>
+      <stop offset=".46" stop-color="#969696"/>
+      <stop offset=".61" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#666666"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#f5f5f5"/>
+      <stop offset=".49" stop-color="#d9d9d9"/>
+      <stop offset=".52" stop-color="#a7a7a7"/>
+      <stop offset=".83" stop-color="#d7d7d7"/>
+      <stop offset="1" stop-color="#b3b3b3"/>
+    </linearGradient>
+    <path id="silhouette" fill-rule="evenodd" d="M122 27Q128 17 134 27L235 182Q240 190 231 190H196Q192 190 190 187L166 150H90L66 187Q64 190 60 190H25Q16 190 21 182ZM110 78Q110 74 114 76L155 99Q159 101 155 103L114 126Q110 128 110 124Z"/>
+    <g id="mark">
+      <use xlink:href="#silhouette" fill="url(#silver)" stroke="url(#bevel)" stroke-width="1.85" stroke-linejoin="round"/>
+    </g>
+    <path id="wordmark" fill-rule="evenodd" d="
+      M81 270l15.7-37h3.2l15.8 37h-4.1l-4.1-10H89.1l-4.1 10Zm9.5-13.1h15.6l-7.8-19.1Z
+      M137 233h3.7v33.8h20.6v3.2H137Z
+      M182 270l15.7-37h3.2l15.8 37h-4.1l-4.1-10h-18.4l-4.1 10Zm9.5-13.1h15.6l-7.8-19.1Z
+      M237.5 233h14.1c8.8 0 13.8 3.8 13.8 10.5 0 5.5-3.4 9.1-9 10.3l10.5 16.2h-4.4l-10-15.8h-11.3V270h-3.7Zm3.7 3.2V251h10.3c6.5 0 10.1-2.6 10.1-7.4 0-5-3.6-7.4-10.1-7.4Z
+      M284 270l15.7-37h3.2l15.8 37h-4.1l-4.1-10h-18.4l-4.1 10Zm9.5-13.1h15.6l-7.8-19.1Z"/>
+  </defs>
+  <use xlink:href="#mark"/>
+</svg>
