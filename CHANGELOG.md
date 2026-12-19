@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.1
+
+- Scroll over the video to change volume in 5% steps. Menus, settings and the playlist keep their own scrolling.
+- Click **Auto CC** to start local transcription immediately. The button glows while enabled and stays enabled for subsequent local videos, even after restarting Alara. Click again to stop. First use requires the optional Whisper engine and a model.
+- Longer videos get captions in sections, starting near the current position. Results appear as processing finishes. Switching files stops unfinished work.
+- Captions now use names like `Night Train.tiny.srt` and `Night Train.tiny.vtt`. Use **Settings → Extensions → Delete all generated subtitles** to clear the cache and switch Auto CC off.
+- Install **Alara-Setup.exe** or extract **Alara-Windows-x64.zip**. Both Windows builds are unsigned.
+
 ## v0.2.0
 
 - Install with **Alara-Setup.exe** or extract the portable **Alara-Windows-x64.zip**. Both builds are unsigned. The installer offers a desktop shortcut and Open with registration.

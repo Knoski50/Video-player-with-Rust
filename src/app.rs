@@ -27,6 +27,7 @@ enum Phase {
 
 pub(crate) struct App {
     pub extensions: crate::extensions::Extensions,
+    pub wheel: f32,
     pub player: Player,
     pub video: Video,
     pub settings: Preferences,
@@ -85,6 +86,7 @@ impl App {
         let video = Video::new(&player, context)?;
         let mut app = Self {
             extensions: Default::default(),
+            wheel: 0.,
             player,
             video,
             settings,
@@ -359,6 +361,7 @@ impl App {
         self.begin(context, path, false);
     }
     fn begin(&mut self, context: &egui::Context, path: PathBuf, restart: bool) {
+        self.extensions.cancel();
         self.finish_record(context);
         self.clear_visual();
         self.remember();
@@ -664,6 +667,7 @@ impl App {
                 }
             }
             mpv::Event::Loaded if matches!(self.phase, Phase::Loading { .. }) => {
+                self.extensions.pending = true;
                 self.phase = Phase::Ready;
                 if let Some(path) = &self.current {
                     self.settings.record(path, self.position);
@@ -674,6 +678,8 @@ impl App {
                 }
             }
             mpv::Event::End { eof, error } => {
+                self.extensions.cancel();
+                self.extensions.pending = false;
                 if matches!(self.phase, Phase::Loading { started: false, .. }) {
                     return;
                 }
@@ -795,7 +801,6 @@ impl App {
 
 impl App {
     pub(crate) fn update(&mut self, context: &egui::Context, brand: &Brand) {
-        crate::extensions::poll(self, context);
         if let Some(error) = self.video.take_error() {
             self.message = Some(error);
         }
@@ -843,6 +848,8 @@ impl App {
         self.resolve_files(context);
         self.dropped(context);
         self.read_keys(context);
+        crate::extensions::poll(self, context);
+        crate::extensions::schedule(self, context);
         crate::ui::draw(self, context, brand);
         let now = Instant::now();
         if let Some(due) = self.effects_due {
@@ -874,6 +881,7 @@ impl App {
     }
 
     pub(crate) fn on_exit(&mut self, gl: Option<&glow::Context>) {
+        self.extensions.cancel();
         self.save();
         self.video.close(gl);
     }
@@ -1056,7 +1064,7 @@ impl App {
 }
 
 impl App {
-    fn notice(&mut self, ctx: &egui::Context, msg: String) {
+    pub fn notice(&mut self, ctx: &egui::Context, msg: String) {
         let delay = Duration::from_secs(3);
         self.notification = Some((msg, Instant::now() + delay));
         ctx.request_repaint_after(delay);

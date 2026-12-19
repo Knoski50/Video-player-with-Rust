@@ -197,6 +197,8 @@ pub(crate) struct Track {
     pub title: String,
     pub lang: String,
     pub selected: bool,
+    pub external: bool,
+    pub filename: String,
 }
 
 impl Track {
@@ -476,6 +478,10 @@ fn read_tracks(node: &Node) -> Vec<Track> {
                     (b"type", STRING) => track.kind = text(unsafe { node.value.string }),
                     (b"title", STRING) => track.title = text(unsafe { node.value.string }),
                     (b"lang", STRING) => track.lang = text(unsafe { node.value.string }),
+                    (b"external", FLAG) => track.external = unsafe { node.value.flag } != 0,
+                    (b"external-filename", STRING) => {
+                        track.filename = text(unsafe { node.value.string })
+                    }
                     (b"selected", FLAG) => track.selected = unsafe { node.value.flag } != 0,
                     _ => {}
                 }

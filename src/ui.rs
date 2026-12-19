@@ -103,6 +103,48 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
         }
     }
     let popup_open = hud.popup.is_some_and(|popup| popup.visible);
+    if context.current_pass_index() == 0
+        && !popup_open
+        && !app.show_playlist
+        && !app.show_settings
+        && app.ready()
+    {
+        app.wheel += context.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| {
+                    if let egui::Event::MouseWheel {
+                        unit,
+                        delta,
+                        modifiers,
+                    } = e
+                        && modifiers.is_none()
+                        && i.pointer.hover_pos().is_some()
+                    {
+                        Some(
+                            delta.y
+                                / if *unit == egui::MouseWheelUnit::Point {
+                                    40.
+                                } else {
+                                    1.
+                                },
+                        )
+                    } else {
+                        None
+                    }
+                })
+                .sum::<f32>()
+        });
+        let steps = app.wheel.trunc();
+        app.wheel -= steps;
+        if steps != 0. {
+            app.settings.volume = (app.settings.volume + 5. * f64::from(steps)).clamp(0., 200.);
+            app.set_number("volume", app.settings.volume);
+            app.volume_until = Some(Instant::now() + Duration::from_millis(1050));
+            context.request_repaint_after(Duration::from_millis(1050));
+            app.changed(context);
+        }
+    }
     let keep_visible = !app.ready()
         || !app.settings.auto_hide
         || app.show_playlist
@@ -582,8 +624,50 @@ fn transport(app: &mut App, ui: &Ui, p: &Painter, center: Pos2) {
     }
 }
 
+fn auto_cc(app: &mut App, ctx: &egui::Context) {
+    use crate::extensions::{MODELS, component, toggle_auto};
+    toggle_auto(app, ctx);
+    if app.settings.auto_cc
+        && (!component("engine").is_file()
+            || !component(MODELS[app.settings.caption_model.min(3)]).is_file())
+    {
+        app.tab = 5;
+        app.show_settings = true;
+        app.capture = None;
+    }
+}
 fn lower_controls(app: &mut App, ui: &Ui, p: &Painter, bounds: Rect, hud: &mut Hud) {
     let group = Rect::from_min_size(bounds.right_bottom() - vec2(193.0, 69.0), vec2(193.0, 41.0));
+    let auto = Rect::from_min_size(group.min - vec2(93., 0.), vec2(84., 41.));
+    let on = app.settings.auto_cc;
+    let response = glass::button(ui, auto, Id::new("auto cc"), "Auto CC", true);
+    let tile = glass::pressed(&response, auto);
+    if on {
+        p.add(
+            egui::epaint::Shadow {
+                offset: [0, 0],
+                blur: 14,
+                spread: 1,
+                color: glass::ACCENT.gamma_multiply(0.5),
+            }
+            .as_shape(tile, egui::CornerRadius::same(20)),
+        );
+    }
+    glass::plate(p, tile, 20, on, false);
+    glass::feedback(p, &response, tile, 20, on);
+    if on {
+        p.rect_stroke(tile, 20, (1., glass::ACCENT), egui::StrokeKind::Inside);
+    }
+    p.text(
+        tile.center(),
+        Align2::CENTER_CENTER,
+        "Auto CC",
+        egui::FontId::proportional(14.),
+        SILVER,
+    );
+    if response.clicked() {
+        auto_cc(app, ui.ctx());
+    }
     glass::plate(p, group, 20, false, false);
     let button = Rect::from_min_size(group.min + vec2(5.0, 4.0), vec2(42.0, 33.0));
     for (i, menu, glyph, id, label) in [
@@ -647,7 +731,7 @@ fn lower_controls(app: &mut App, ui: &Ui, p: &Painter, bounds: Rect, hud: &mut H
 
     let title_box = Rect::from_min_max(
         bounds.left_bottom() - vec2(0.0, 78.0),
-        pos2(group.left() - 17.0, bounds.bottom() - 45.0),
+        pos2(auto.left() - 12.0, bounds.bottom() - 45.0),
     );
     glass::fitted(
         p,
@@ -1098,10 +1182,8 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                     chosen = Some(track.id);
                 }
             }
-            if subtitles && menu_row(ui, "Auto CC…", false, cfg!(windows)).clicked() {
-                app.tab = 5;
-                app.show_settings = true;
-                app.capture = None;
+            if subtitles && menu_row(ui, "Auto CC", app.settings.auto_cc, true).clicked() {
+                auto_cc(app, &context);
                 close_popup(hud, app);
             }
             if subtitles && menu_row(ui, "Add subtitle file…", false, app.ready()).clicked() {
@@ -2148,7 +2230,7 @@ fn tools_panel(app: &mut App, ui: &mut Ui) {
 
 fn extensions(app: &mut App, ui: &mut Ui) {
     use crate::extensions::{self, MODELS, component};
-    if !cfg!(windows) {
+    if !cfg!(windows) && !component("engine").is_file() {
         ui.weak("Optional component downloads are available in the Windows build.");
         return;
     }
@@ -2162,39 +2244,37 @@ fn extensions(app: &mut App, ui: &mut Ui) {
     ui.heading("Auto CC");
     let model = MODELS[app.settings.caption_model.min(3)];
     let installed = component("engine").is_file() && component(model).is_file();
-    let local = app
-        .current
-        .clone()
-        .filter(|p| p.is_absolute() && app.ready());
-    if let Some(file) = local {
-        let track = app
-            .tracks
-            .iter()
-            .filter(|t| t.kind == "audio")
-            .position(|t| t.selected)
-            .unwrap_or(0);
-        toggle(
-            ui,
-            "Translate speech to English",
-            &mut app.extensions.translate,
-        );
-        if glass::label_button(
-            ui,
-            &format!("Generate captions · {model}"),
-            false,
-            installed && !busy,
-        )
-        .clicked()
-        {
-            let translate = app.extensions.translate;
-            app.extensions.start(
-                &ctx,
-                "Transcribing locally… Captions attach when complete.",
-                move || extensions::captions(file, model, translate, track),
-            );
+    let mut active = app.settings.auto_cc;
+    if toggle(ui, "Auto CC for current and future videos", &mut active) {
+        extensions::toggle_auto(app, &ctx);
+    }
+    if toggle(
+        ui,
+        "Translate speech to English",
+        &mut app.settings.translate_cc,
+    ) {
+        app.changed(&ctx);
+        if app.settings.auto_cc {
+            extensions::detach(app);
+            app.extensions.pending = true;
         }
-    } else {
-        ui.weak("Play a local file to generate captions.");
+    }
+    if busy {
+        ui.weak("Finish processing or turn off Auto CC before clearing subtitles.");
+    }
+    if app.extensions.confirm_delete {
+        ui.label("Delete all Alara-generated SRT and VTT files and turn off Auto CC?");
+        ui.horizontal(|ui| {
+            if glass::label_button(ui, "Cancel", false, true).clicked() {
+                app.extensions.confirm_delete = false;
+            }
+            if glass::label_button(ui, "Delete all", false, !busy).clicked() {
+                app.extensions.confirm_delete = false;
+                extensions::delete(app, &ctx);
+            }
+        });
+    } else if glass::label_button(ui, "Delete all generated subtitles", false, !busy).clicked() {
+        app.extensions.confirm_delete = true;
     }
     if let Some(srt) = &app.extensions.last {
         if choice(ui, "Show SRT and VTT files") {
@@ -2249,6 +2329,10 @@ fn extensions(app: &mut App, ui: &mut Ui) {
                     .clicked()
                 {
                     app.settings.caption_model = i - 1;
+                    if app.settings.auto_cc {
+                        extensions::detach(app);
+                        app.extensions.pending = true;
+                    }
                     app.changed(&ctx);
                 }
                 if present

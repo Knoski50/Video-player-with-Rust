@@ -78,12 +78,14 @@ For an offline install, download **Alara-AI-Captions.zip** or **Alara-Torrent-Ex
 
 ### Auto CC
 
-1. Open a local video or audio file and choose **Subtitles → Auto CC** or **Settings → Extensions**.
-2. Choose **Quick install** for Whisper.cpp and the multilingual Tiny model. Alternatively install the engine and select Tiny, Base, Small or Medium. Larger models require more storage, memory and CPU time.
-3. Optionally enable translation to English, then choose **Generate captions**. Alara extracts the audio locally and transcribes the file on CPU in the background. Captions attach to the same open file when processing finishes. This is whole-file transcription, not simultaneous live captioning.
-4. Choose **Show SRT and VTT files** to copy or rename the results. Files are cached in the captions folder by source path, timestamp, size, track, model and translation mode. External audio tracks are unsupported. Review automatic transcripts for errors.
+1. Click **Auto CC** during playback. If prompted, use **Quick install** under **Settings → Extensions** to install Whisper.cpp and Tiny. You can also choose Base, Small or Medium and enable English translation.
+2. The glowing button means Auto CC is on for this and future local files, including after restart. Click again to stop. Alara processes the selected internal audio track locally on CPU. Long files start near the playhead, continue to the end and then fill in earlier sections. Processing takes time. Switching files cancels unfinished work.
+3. Choose **Show SRT and VTT files** in Extensions to copy completed subtitles such as `Night Train.tiny.srt`. Separate cache folders distinguish files, tracks, models and translation modes. Review transcripts for errors.
+4. To clear the cache, stop Auto CC or wait for completion, then confirm **Settings → Extensions → Delete all generated subtitles**. This turns off Auto CC. Copies outside the cache are unaffected.
 
-No speech or media is sent for transcription. Allow about 115 MB of temporary audio storage per hour. Uninstalling leaves user settings, caption files and exported media in place. Delete those manually if you no longer want them.
+Scroll over the video to adjust volume in 5% steps from 0% to 200%.
+
+No speech or media is sent for transcription. Uninstalling leaves user settings, caption files and exported media in place. Delete those manually if you no longer want them.
 
 ### BitTorrent
 
