@@ -1,0 +1,29 @@
+name: Windows extension checks
+on:
+  push:
+    branches: [installer-ci]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check downloads, engine and sample speech
+        shell: powershell
+        run: |
+          $env:ALARA_COMPONENTS="$pwd\components"
+          $env:ALARA_COMPONENT='torrent'
+          & installer/components.ps1
+          $env:ALARA_COMPONENT='captions'
+          & installer/components.ps1
+          curl.exe -fsSL https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.2/samples/jfk.wav -o sample.wav
+          & components/whisper/whisper-cli.exe -m components/ggml-tiny.bin -f sample.wav -l auto -osrt -ovtt -of result
+          if (!(Select-String -Path result.srt -Pattern 'country')) {throw 'Caption test failed'}
+          Get-Content result.vtt
+      - name: Test setup
+        if: always()
+        run: |
+          mkdir payload
+          Copy-Item README.md payload
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/Alara.iss
