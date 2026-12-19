@@ -17,8 +17,7 @@ function Fetch($url,$name,$hash) {
     $file = Join-Path $stage $name
     & "$env:SystemRoot\System32\curl.exe" --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 3600 --retry 2 -o $file $url
     if ($LASTEXITCODE) { throw "Download failed for $name" }
-    $algo = if ($hash.Length -eq 40) {'SHA1'} else {'SHA256'}
-    if ((Get-FileHash -LiteralPath $file -Algorithm $algo).Hash -ne $hash) { throw "Checksum mismatch for $name" }
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { throw "Checksum mismatch for $name" }
 }
 try {
     if ($kind -eq 'torrent') {
@@ -36,10 +35,10 @@ try {
             Move-Item -LiteralPath "$stage/unpack/Release" -Destination "$root/whisper"
         }
         if ($kind -eq 'captions') { $kind='tiny' }
-        $models = @{tiny='bd577a113a864445d4c299885e0cb97d4ba92b5f';base='465707469ff3a37a2b9b8d8f89f2f99de7299dac';small='55356645c2b361a969dfd0ef2c5a50d530afd8d5';medium='fd9727b6e1217c2f614f9b698455c4ffd82463b4'}
+        $models = @{tiny='be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21';base='60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe';small='1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b';medium='6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208'}
         if ($models.ContainsKey($kind)) {
             $name = "ggml-$kind.bin"
-            Fetch "https://huggingface.co/ggerganov/whisper/resolve/main/$name" $name $models[$kind]
+            Fetch "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/$name" $name $models[$kind]
             Move-Item -LiteralPath "$stage/$name" -Destination "$root/$name" -Force
         }
     }
