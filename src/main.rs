@@ -3,6 +3,7 @@
 mod app;
 mod brand;
 mod effects;
+mod extensions;
 mod files;
 mod glass;
 mod hotkeys;
@@ -21,17 +22,22 @@ fn main() -> std::process::ExitCode {
         Err(error) => {
             eprintln!("Alara: {error}");
             #[cfg(windows)]
-            rfd::MessageDialog::new()
-                .set_title(brand::NAME)
-                .set_description(error.to_string())
-                .set_level(rfd::MessageLevel::Error)
-                .show();
+            if std::env::var_os("GITHUB_ACTIONS").is_none() {
+                rfd::MessageDialog::new()
+                    .set_title(brand::NAME)
+                    .set_description(error.to_string())
+                    .set_level(rfd::MessageLevel::Error)
+                    .show();
+            }
             std::process::ExitCode::FAILURE
         }
     }
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    if extensions::setup_request()? {
+        return Ok(());
+    }
     let executable = std::env::current_exe()?;
     let override_path = std::env::var_os("ALARA_SETTINGS")
         .or_else(|| std::env::var_os("STILL_SETTINGS"))

@@ -121,10 +121,16 @@ def prepare(info, index, folder):
 
 
 def run():
-    from tkinter import Tk, filedialog, messagebox, simpledialog
-    root = Tk()
-    root.withdraw()
-    file = filedialog.askopenfilename(title="Choose a torrent", filetypes=[("Torrent", "*.torrent")])
+    # The optional embedded Python distribution has no Tk runtime.
+    import os
+    picker = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    file = subprocess.check_output([picker, "-NoProfile", "-STA", "-Command", """
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        Add-Type -AssemblyName System.Windows.Forms
+        $open = New-Object System.Windows.Forms.OpenFileDialog
+        $open.Filter = 'Torrent files|*.torrent'
+        if ($open.ShowDialog() -eq 'OK') { $open.FileName }
+    """], encoding="utf-8-sig").strip()
     if not file:
         return
     if Path(file).stat().st_size > 16*1024*1024:
@@ -138,16 +144,16 @@ def run():
         raise ValueError("No supported media in this torrent")
     index = choices[0]
     if len(choices)>1:
-        number = simpledialog.askinteger("Alara", "Choose a file number\n" + "\n".join(
-            f"{n+1}. {files.file_name(i)[:65]}" for n,i in enumerate(choices[:12])) +
-            f"\n{len(choices)} files by size, largest first", minvalue=1, maxvalue=len(choices))
-        if not number:
+        for n, i in enumerate(choices):
+            print(f"{n+1}. {ascii(files.file_name(i))}")
+        answer = input("File number, or Enter to cancel: ").strip()
+        if not answer.isdecimal() or not 1 <= int(answer) <= len(choices):
             return
-        index = choices[number-1]
-    if not messagebox.askokcancel("Alara · BitTorrent", f"{files.file_name(index)}\n"
-        f"Up to {files.file_size(index)/2**30:.2f} GiB of temporary storage, plus piece overhead.\n"
-        "Peers can see your IP address. This shares pieces until the player window closes. "
-        "Only stream media you have permission to share."):
+        index = choices[int(answer)-1]
+    print(f"{ascii(files.file_name(index))} · {files.file_size(index)/2**30:.2f} GiB plus piece overhead.")
+    print("Peers see your IP address and receive pieces until you close the stream window.")
+    print("Only stream media you have permission to share.")
+    if input("Type YES to continue: ").strip().upper() != "YES":
         return
     with tempfile.TemporaryDirectory(prefix="alara-") as folder:
         params = prepare(info, index, folder)

@@ -44,8 +44,30 @@ jobs:
           name: Alara-Windows
           path: dist/
           if-no-files-found: error
-  release:
+  setup:
     needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Alara-Windows
+          path: dist
+      - name: Build and test installer and offline packs
+        run: ./installer/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Alara-Setup
+          path: |
+            dist/Alara-Setup.exe
+            dist/Alara-AI-Captions.zip
+            dist/Alara-Torrent-Extension.zip
+          if-no-files-found: error
+  release:
+    needs: setup
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
@@ -55,10 +77,16 @@ jobs:
         with:
           name: Alara-Windows
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: Alara-Setup
+          path: dist
       - name: Publish verified tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
           sha256sum -c SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Alara $GITHUB_REF_NAME" *.zip SHA256SUMS.txt
+          sha256sum *.zip *.exe > SHA256SUMS.txt
+          unzip -p Alara-Source.zip Alara/CHANGELOG.md | awk '/^## /{if(n++) exit; next} n==1' > notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file notes.md --title "Alara $GITHUB_REF_NAME" *.zip *.exe SHA256SUMS.txt

@@ -8,4 +8,5 @@ Alara's source is licensed under GPL-2.0-or-later. See `LICENSE` and `LICENSE-GP
 - Linux builds dynamically load the libmpv version supplied by the host. Consult the installed distribution package for that libmpv and FFmpeg build's license and source.
 
 - The bundled ffmpeg.exe comes from the same MSYS2 FFmpeg 9.1-2 archive as the FFmpeg DLLs. Its checksum is checked by build-windows.ps1.
-- The optional companion uses separately installed Python and [libtorrent](https://pypi.org/project/libtorrent/2.1.3/). Neither is distributed in the player archive.
+- The optional AI pack contains [Whisper.cpp v1.9.2](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.2) and the [Tiny model](https://huggingface.co/ggerganov/whisper.cpp). See licenses/whisper.cpp.txt and licenses/whisper-models.txt.
+- The optional BitTorrent pack uses the [Python 3.12.10 embedded distribution](https://www.python.org/downloads/release/python-31210/) and [libtorrent 2.1.3](https://pypi.org/project/libtorrent/2.1.3/). The pack retains the upstream notices.

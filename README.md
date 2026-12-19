@@ -6,9 +6,13 @@ Alara is a local-first desktop media player written in Rust. It uses egui for th
 
 ## Run on Windows x64
 
-1. Extract the entire portable ZIP to a folder you can write to.
-2. Run `alara.exe`. The DLLs must stay next to the executable.
-3. Drop files or a folder onto the window, or use the **Open** menu.
+Choose one Windows package from [Releases](https://github.com/Knoski50/Video-player-with-Rust/releases/latest).
+
+- **Alara-Setup.exe** installs for the current user without administrator access. Select optional downloads, a desktop shortcut or Open with registration during setup. Windows keeps your existing default apps. Run a newer installer in the same location to upgrade. Uninstall from Windows Settings → Apps.
+- **Alara-Windows-x64.zip** is portable. Extract the entire ZIP to a writable folder and run `alara.exe`. Keep the DLLs next to the executable. Extract future versions into the same folder with Alara closed.
+- **SHA256SUMS.txt** contains release checksums. Compare a download using `Get-FileHash .\Alara-Setup.exe -Algorithm SHA256` in PowerShell. These builds are unsigned.
+
+Drop files onto the window or use **Open**. Both packages support the same extension manager. The default installer choices leave optional downloads and update checks off.
 
 Playback settings, window geometry, shortcuts, and the latest 40 media entries live in `alara.json` beside the executable. Alara imports an existing `still-player.json` in the same folder when it first runs without its own settings file. The `screenshots` folder is created there on first capture. You can also open media from the command line with `alara.exe "D:\Media\clip.mkv"`.
 
@@ -64,22 +68,32 @@ Audio changes take effect after a brief pause in adjustment. Some effects add la
 
 **Convert / export** runs FFmpeg on the original local file in a background worker. Select MP4, MKV, MP3, FLAC or WAV. Set both loop points first to export a segment. MKV copies streams so clip boundaries depend on keyframes. Other formats re-encode. Player effects are excluded. Keep the player open and check the exports folder beside settings. Windows includes ffmpeg.exe. Linux uses ffmpeg on PATH.
 
-## Optional BitTorrent streaming on Windows
+## Optional Windows components
 
-Regular playback works offline. Torrent playback is an explicit separate launcher and needs Python 3.12 x64 with Tk and the Python launcher. Install the optional binding once from a terminal in the extracted folder with:
+Use **Settings → Extensions** to install or remove a component. The manager checks SHA-256 before extracting downloads from the official Whisper.cpp GitHub release, Hugging Face, Python.org and PyPI. Typical setup needs Windows 10 or 11 x64 with Windows PowerShell and curl. Keep the player open until processing finishes.
 
-```powershell
-py -3.12 -m venv .torrent-env
-.\.torrent-env\Scripts\python.exe -m pip install libtorrent==2.1.3
-```
+For an offline install, download **Alara-AI-Captions.zip** or **Alara-Torrent-Extension.zip** from the matching GitHub release. Verify the checksum, close Alara and extract into the directory containing `alara.exe` (normally `%LOCALAPPDATA%\Programs\Alara`). Merge the components folder. Start Alara and check Extensions. The packs contain the engine with Tiny and a self-contained Python environment respectively. No system Python or pip is needed.
 
-Open **Stream Torrent.cmd**, choose a local .torrent file, select the media if prompted and review the sharing notice. The companion requests pieces near playback, then serves verified ranges over a random loopback port in a separate Alara window. Allow enough temporary space for the selected file. Availability depends on peers and buffering can take time. Only use media you have permission to share.
+**Update checks** are opt-in. Check now or enable a check each time Alara opens. This contacts the GitHub Releases API for the version number. Use View releases to download the update yourself. Alara never silently replaces the executable.
+
+### Auto CC
+
+1. Open a local video or audio file and choose **Subtitles → Auto CC** or **Settings → Extensions**.
+2. Choose **Quick install** for Whisper.cpp and the multilingual Tiny model. Alternatively install the engine and select Tiny, Base, Small or Medium. Larger models require more storage, memory and CPU time.
+3. Optionally enable translation to English, then choose **Generate captions**. Alara extracts the audio locally and transcribes the file on CPU in the background. Captions attach to the same open file when processing finishes. This is whole-file transcription, not simultaneous live captioning.
+4. Choose **Show SRT and VTT files** to copy or rename the results. Files are cached in the captions folder by source path, timestamp, size, track, model and translation mode. External audio tracks are unsupported. Review automatic transcripts for errors.
+
+No speech or media is sent for transcription. Allow about 115 MB of temporary audio storage per hour. Uninstalling leaves user settings, caption files and exported media in place. Delete those manually if you no longer want them.
+
+### BitTorrent
+
+Select **Install** next to BitTorrent, then **Open**. Alternatively, open **Stream Torrent.cmd**, choose a local .torrent file, select the media if prompted and review the sharing notice. The companion requests pieces near playback, then serves verified ranges over a random loopback port in a separate Alara window. Allow enough temporary space for the selected file. Availability depends on peers and buffering can take time. Only use media you have permission to share.
 
 **Privacy** Peers can see your IP and the client uploads pieces. Pausing or stopping playback leaves the companion active. Close the new player window to stop the companion and clean up temporary files. Unexpected termination may leave temporary data. Local peer discovery, UPnP, NAT-PMP and web seeds are disabled. Magnet links and general network playback are unsupported.
 
 ## Scope
 
-This build covers common local playback, audio processing, picture adjustments and export. It does not implement every VLC feature. Disc menus, capture devices, screen recording, extensions, some advanced effect modules remain outside this build. No radio or LAN browsing is included.
+This build covers common local playback, audio processing, picture adjustments and export. It does not implement every VLC feature. Disc menus, capture devices, screen recording, third-party VLC plugins and some advanced effect modules remain outside this build. No radio or LAN browsing is included.
 
 ## Build
 
@@ -93,6 +107,8 @@ Install MinGW-w64 GCC and binutils (including `windres`) and put the toolchain�
 rustup target add x86_64-pc-windows-gnu
 .\build-windows.ps1 -RuntimeDirectory C:\Downloads\Alara -OutputDirectory .\dist
 ```
+
+The Windows CI job uses Inno Setup 6 with `installer/Alara.iss`. The packaging and installation tests in `installer/package.ps1` run on a disposable Windows runner.
 
 To build the executable alone, run `cargo build --release --locked --target x86_64-pc-windows-gnu`. Keep `libmpv-2.dll` and its dependency DLLs beside the new executable before running it. The release uses MSYS2's UCRT64 libmpv and FFmpeg binary packages. See [Third-party notices](THIRD-PARTY.md) for versions, source and licenses. The runtime directory also needs ucrt64/bin/ffmpeg.exe from the pinned MSYS2 FFmpeg package. Runtime DLLs can be reconstructed from the packages listed in the manifest.
 

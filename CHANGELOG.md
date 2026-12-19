@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0
+
+- Install with **Alara-Setup.exe** or extract the portable **Alara-Windows-x64.zip**. Both builds are unsigned. The installer offers a desktop shortcut and Open with registration.
+- Use **Settings → Extensions** for optional components and opt-in update checks.
+- Use **Subtitles → Auto CC** to transcribe local files or translate speech to English. Captions attach after processing. The player saves SRT and VTT copies.
+- Download **Alara-AI-Captions.zip** or **Alara-Torrent-Extension.zip** for offline installation. Extract beside alara.exe. Torrent playback shares pieces and exposes your IP to peers until you close the stream window.
+- See the [setup guide](https://github.com/Knoski50/Video-player-with-Rust/blob/v0.2.0/README.md) for instructions and the [runtime manifest](https://github.com/Knoski50/Video-player-with-Rust/blob/v0.2.0/licenses/Windows-runtime.json) for corresponding MSYS2 source downloads.
+
 ## v0.1.0
 
 First public Alara release for Windows x64.
