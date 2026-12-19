@@ -1,0 +1,26 @@
+name: Publish verified Alara v0.1.0
+on:
+  push:
+    branches: [publish-v0.1.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: faefab0e5132e5b2c028de0293bacd398c8b7e4a
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 45b16c9cf4dc0e81926e244f8cce4d8a73d6fcba
+          path: downloads
+          persist-credentials: false
+      - name: Verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd downloads/v0.1.0
+          sha256sum -c SHA256SUMS.txt
+          gh release create v0.1.0 --repo "$GITHUB_REPOSITORY" --verify-tag --title "Alara v0.1.0" --notes-file ../../CHANGELOG.md *.zip SHA256SUMS.txt
