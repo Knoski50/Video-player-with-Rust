@@ -1,8 +1,9 @@
 @echo off
 setlocal
 set "PY=%~dp0.torrent-env\Scripts\python.exe"
+if exist "%~dp0components\torrent\python.exe" set "PY=%~dp0components\torrent\python.exe"
 if not exist "%PY%" (
- echo Please follow the optional BitTorrent setup in README.md first.
+ echo Install BitTorrent under Settings - Extensions in Alara first.
  pause
  exit /b 1
 )

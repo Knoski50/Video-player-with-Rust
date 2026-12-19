@@ -1,0 +1,35 @@
+$ErrorActionPreference = "Stop"
+$version = (Select-String '^version = "([^"]+)"' Cargo.toml | Select-Object -First 1).Matches[0].Groups[1].Value
+if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag must match Cargo.toml' }
+Expand-Archive dist/Alara-Windows-x64.zip payload
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" installer/Alara.iss
+if ($LASTEXITCODE) {throw 'Installer compilation failed'}
+$folder = Join-Path $env:RUNNER_TEMP "Alara smoke test"
+function Check-Process($file,$arguments) {
+    $p = Start-Process -FilePath $file -ArgumentList $arguments -PassThru
+    if (!$p.WaitForExit(180000)) { $p.Kill(); throw "Timed out running $file $arguments" }
+    if ($p.ExitCode) { throw "Failed running $file $arguments" }
+}
+Check-Process "$pwd/dist/Alara-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=openwith /DIR=`"$folder`""
+if (!(Test-Path "HKCU:\Software\Classes\Alara.Media\shell\open\command")) { throw 'Open With registration missing' }
+if (Test-Path "$folder/components") {throw 'Unexpected optional downloads'}
+Check-Process "$folder/alara.exe" '--install captions'
+Check-Process "$folder/alara.exe" '--install torrent'
+& "$folder/components/torrent/python.exe" -I -c "import libtorrent"
+if ($LASTEXITCODE) {throw 'Torrent package check failed'}
+curl.exe -fsSL https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.2/samples/jfk.wav -o sample.wav
+& "$folder/ffmpeg.exe" -nostdin -i sample.wav -ac 1 -ar 16000 speech.wav
+if ($LASTEXITCODE) {throw 'Audio extraction failed'}
+& "$folder/components/whisper/whisper-cli.exe" -m "$folder/components/ggml-tiny.bin" -f speech.wav -l auto -osrt -ovtt -of result
+if ($LASTEXITCODE -or !(Select-String -Path result.srt -Pattern 'country') -or !(Test-Path result.vtt)) {throw 'Transcription failed'}
+$dist = "$pwd/dist"
+Push-Location $folder
+try {
+    tar.exe -a -cf "$dist/Alara-AI-Captions.zip" components/whisper components/ggml-tiny.bin licenses/whisper.cpp.txt licenses/whisper-models.txt
+    if ($LASTEXITCODE) { throw 'Captions archive failed' }
+    tar.exe -a -cf "$dist/Alara-Torrent-Extension.zip" components/torrent
+    if ($LASTEXITCODE) { throw 'Torrent archive failed' }
+} finally {Pop-Location}
+Check-Process "$folder/unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+if (Test-Path "$folder/alara.exe") {throw 'Uninstall failed'}
+if (Test-Path "HKCU:\Software\Classes\Alara.Media") {throw 'Registry cleanup failed'}

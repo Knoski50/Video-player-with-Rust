@@ -26,6 +26,7 @@ enum Phase {
 }
 
 pub(crate) struct App {
+    pub extensions: crate::extensions::Extensions,
     pub player: Player,
     pub video: Video,
     pub settings: Preferences,
@@ -83,6 +84,7 @@ impl App {
     ) -> Result<Self, String> {
         let video = Video::new(&player, context)?;
         let mut app = Self {
+            extensions: Default::default(),
             player,
             video,
             settings,
@@ -130,6 +132,9 @@ impl App {
             verified_clock: false,
         };
         app.apply_settings();
+        if cfg!(windows) && app.settings.update_check {
+            app.extensions.download(context, "update");
+        }
         app.apply_replay();
         let graph = app.settings.audio.graph();
         if !graph.is_empty() {
@@ -790,6 +795,7 @@ impl App {
 
 impl App {
     pub(crate) fn update(&mut self, context: &egui::Context, brand: &Brand) {
+        crate::extensions::poll(self, context);
         if let Some(error) = self.video.take_error() {
             self.message = Some(error);
         }

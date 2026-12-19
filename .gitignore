@@ -12,3 +12,7 @@
 /Alara-wallpaper.png
 /.torrent-env/
 __pycache__/
+
+/components/
+/captions/
+/payload/

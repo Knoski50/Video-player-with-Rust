@@ -3,6 +3,7 @@
 mod app;
 mod brand;
 mod effects;
+mod extensions;
 mod files;
 mod glass;
 mod hotkeys;
@@ -32,6 +33,9 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    if extensions::setup_request()? {
+        return Ok(());
+    }
     let executable = std::env::current_exe()?;
     let override_path = std::env::var_os("ALARA_SETTINGS")
         .or_else(|| std::env::var_os("STILL_SETTINGS"))

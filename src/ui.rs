@@ -756,7 +756,7 @@ fn draw_popup(app: &mut App, ui: &mut Ui, view: Rect, hud: &mut Hud, popup: Popu
             .count()
             .max(1),
         Menu::Subtitles => {
-            2 + app
+            3 + app
                 .tracks
                 .iter()
                 .filter(|track| track.kind == "sub")
@@ -1097,6 +1097,12 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                 if menu_row(ui, &track.label(), selected, true).clicked() {
                     chosen = Some(track.id);
                 }
+            }
+            if subtitles && menu_row(ui, "Auto CC…", false, cfg!(windows)).clicked() {
+                app.tab = 5;
+                app.show_settings = true;
+                app.capture = None;
+                close_popup(hud, app);
             }
             if subtitles && menu_row(ui, "Add subtitle file…", false, app.ready()).clicked() {
                 app.open(&context, Picker::Subtitle);
@@ -1516,10 +1522,17 @@ fn settings(app: &mut App, context: &egui::Context, openness: f32) {
                     }
                 });
             });
-            ui.horizontal(|ui| {
-                for (i, name) in ["Playback", "Sound", "Video", "Tools", "Shortcuts"]
-                    .into_iter()
-                    .enumerate()
+            ui.horizontal_wrapped(|ui| {
+                for (i, name) in [
+                    "Playback",
+                    "Sound",
+                    "Video",
+                    "Tools",
+                    "Shortcuts",
+                    "Extensions",
+                ]
+                .into_iter()
+                .enumerate()
                 {
                     if glass::label_button(ui, name, app.tab == i, true).clicked() {
                         app.tab = i;
@@ -1536,6 +1549,7 @@ fn settings(app: &mut App, context: &egui::Context, openness: f32) {
                     2 => picture(app, ui),
                     3 => tools_panel(app, ui),
                     4 => shortcuts(app, ui),
+                    5 => extensions(app, ui),
                     _ => playback_settings(app, ui),
                 });
         });
@@ -1955,7 +1969,7 @@ fn tools_panel(app: &mut App, ui: &mut Ui) {
     if glass::label_button(ui, "Add external audio…", false, app.ready()).clicked() {
         app.open(ui.ctx(), Picker::Audio);
     }
-    ui.weak("Torrent playback · use Stream Torrent.cmd in the Windows folder. See README for setup and peer privacy.");
+    ui.weak("Torrent playback · install in Extensions, then run Stream Torrent.cmd.");
     ui.heading("Sleep timer");
     ui.horizontal_wrapped(|ui| {
         for mins in [15, 30, 60, 90] {
@@ -2130,4 +2144,145 @@ fn tools_panel(app: &mut App, ui: &mut Ui) {
             track.codec
         ));
     }
+}
+
+fn extensions(app: &mut App, ui: &mut Ui) {
+    use crate::extensions::{self, MODELS, component};
+    if !cfg!(windows) {
+        ui.weak("Optional component downloads are available in the Windows build.");
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let busy = app.extensions.busy();
+    ui.weak(if app.extensions.status.is_empty() {
+        "Optional downloads · keep Alara open until finished."
+    } else {
+        &app.extensions.status
+    });
+    ui.heading("Auto CC");
+    let model = MODELS[app.settings.caption_model.min(3)];
+    let installed = component("engine").is_file() && component(model).is_file();
+    let local = app
+        .current
+        .clone()
+        .filter(|p| p.is_absolute() && app.ready());
+    if let Some(file) = local {
+        let track = app
+            .tracks
+            .iter()
+            .filter(|t| t.kind == "audio")
+            .position(|t| t.selected)
+            .unwrap_or(0);
+        toggle(
+            ui,
+            "Translate speech to English",
+            &mut app.extensions.translate,
+        );
+        if glass::label_button(
+            ui,
+            &format!("Generate captions · {model}"),
+            false,
+            installed && !busy,
+        )
+        .clicked()
+        {
+            let translate = app.extensions.translate;
+            app.extensions.start(
+                &ctx,
+                "Transcribing locally… Captions attach when complete.",
+                move || extensions::captions(file, model, translate, track),
+            );
+        }
+    } else {
+        ui.weak("Play a local file to generate captions.");
+    }
+    if let Some(srt) = &app.extensions.last {
+        if choice(ui, "Show SRT and VTT files") {
+            let _ = std::process::Command::new("explorer.exe")
+                .arg(srt.parent().unwrap())
+                .spawn();
+        }
+        ui.weak(srt.display().to_string());
+    }
+    if !installed {
+        ui.weak("Install the engine and one model, then select the model.");
+    }
+    if !busy && !component("engine").exists() && choice(ui, "Quick install · engine + Tiny") {
+        app.extensions.download(&ctx, "captions");
+    }
+    for (i, (name, label)) in [
+        ("engine", "Whisper.cpp engine"),
+        ("tiny", "Tiny · 75 MB"),
+        ("base", "Base · 142 MB"),
+        ("small", "Small · 466 MB"),
+        ("medium", "Medium · 1.5 GB"),
+        ("torrent", "BitTorrent · 15 MB"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if name == "torrent" {
+            ui.heading("Torrent support");
+            ui.weak("Peers see your IP and receive pieces until you close the stream window.");
+        }
+        let present = component(name).is_file();
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if glass::label_button(ui, if present { "Remove" } else { "Install" }, false, !busy)
+                    .clicked()
+                {
+                    if present {
+                        app.extensions.remove(&ctx, name);
+                    } else {
+                        app.extensions.download(&ctx, name);
+                    }
+                }
+                if present
+                    && (1..=4).contains(&i)
+                    && glass::label_button(
+                        ui,
+                        if model == name { "Selected" } else { "Use" },
+                        model == name,
+                        !busy,
+                    )
+                    .clicked()
+                {
+                    app.settings.caption_model = i - 1;
+                    app.changed(&ctx);
+                }
+                if present
+                    && name == "torrent"
+                    && glass::label_button(ui, "Open…", false, !busy).clicked()
+                {
+                    let script = extensions::root().with_file_name("torrent_player.py");
+                    if let Err(e) = std::process::Command::new(component("torrent"))
+                        .arg("-I")
+                        .arg(script)
+                        .spawn()
+                    {
+                        app.extensions.status = e.to_string();
+                    }
+                }
+            });
+        });
+    }
+    ui.heading(format!("Alara {}", env!("CARGO_PKG_VERSION")));
+    if toggle(
+        ui,
+        "Check GitHub for updates at launch",
+        &mut app.settings.update_check,
+    ) {
+        app.changed(&ctx);
+    }
+    ui.horizontal(|ui| {
+        if glass::label_button(ui, "Check now", false, !busy).clicked() {
+            app.extensions.download(&ctx, "update");
+        }
+        if choice(ui, "View releases") {
+            ctx.open_url(egui::OpenUrl::new_tab(
+                "https://github.com/Knoski50/Video-player-with-Rust/releases/latest",
+            ));
+        }
+    });
 }

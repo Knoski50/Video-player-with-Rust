@@ -34,6 +34,8 @@ pub(crate) struct Recent {
 #[serde(default)]
 pub(crate) struct Preferences {
     pub volume: f64,
+    pub update_check: bool,
+    pub caption_model: usize,
     pub audio: crate::effects::Audio,
     pub picture: crate::effects::Picture,
     pub bookmarks: BTreeMap<PathBuf, Vec<f64>>,
@@ -67,6 +69,8 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             volume: 100.0,
+            update_check: false,
+            caption_model: 0,
             audio: Default::default(),
             picture: Default::default(),
             bookmarks: Default::default(),
