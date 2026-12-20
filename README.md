@@ -76,6 +76,10 @@ For an offline install, download **Alara-AI-Captions.zip** or **Alara-Torrent-Ex
 
 **Update checks** are opt-in. Check now or enable a check each time Alara opens. This contacts the GitHub Releases API for the version number. Use View releases to download the update yourself. Alara never silently replaces the executable.
 
+### Subtitle picker
+
+Open **Subtitles** to scan for local files without leaving playback. The menu includes embedded tracks, completed Auto CC results for the same source file, and matching filenames beside the video such as `Film.en.srt`. It also lists subtitles in nearby `Subs`, `Subtitles`, `Captions` and movie-named folders up to four levels deep, including language-only files. For `BDMV/STREAM` video files, Alara also checks the disc root. Shared subtitle folders can include other movies, so check the relative path before selecting. Reopen the menu to refresh or choose **Browse elsewhere** for a different location.
+
 ### Auto CC
 
 1. Click **Auto CC** during playback. If prompted, use **Quick install** under **Settings → Extensions** to install Whisper.cpp and Tiny. You can also choose Base, Small or Medium and enable English translation.

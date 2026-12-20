@@ -102,6 +102,22 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             context.request_repaint_after(INACTIVITY - elapsed);
         }
     }
+    let picking = hud
+        .popup
+        .is_some_and(|p| p.visible && p.menu == Menu::Subtitles)
+        && app.ready();
+    app.extensions.picker.update(
+        context,
+        if picking {
+            app.current.as_deref()
+        } else {
+            None
+        },
+        app.tracks
+            .iter()
+            .filter(|t| t.kind == "audio" && !t.external)
+            .count(),
+    );
     let popup_open = hud.popup.is_some_and(|popup| popup.visible);
     if context.current_pass_index() == 0
         && !popup_open
@@ -840,18 +856,24 @@ fn draw_popup(app: &mut App, ui: &mut Ui, view: Rect, hud: &mut Hud, popup: Popu
             .count()
             .max(1),
         Menu::Subtitles => {
-            3 + app
-                .tracks
-                .iter()
-                .filter(|track| track.kind == "sub")
-                .count()
+            3 + app.extensions.picker.entries.len().max(1)
+                + app
+                    .tracks
+                    .iter()
+                    .filter(|track| track.kind == "sub")
+                    .count()
         }
         Menu::Speed => 7,
         Menu::Context => 11,
         Menu::Aspect => RATIOS.len(),
     };
     let gallery = view.shrink(12.0);
-    let width = 240.0_f32.min(gallery.width());
+    let width = (if popup.menu == Menu::Subtitles {
+        360.0_f32
+    } else {
+        240.0
+    })
+    .min(gallery.width());
     let quick = matches!(popup.menu, Menu::Quick | Menu::Visual | Menu::Stereo);
     let cap = if quick {
         (gallery.bottom() - popup.anchor.bottom() - 10.).max(60.)
@@ -1178,7 +1200,18 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
             }
             for track in tracks {
                 let selected = track.selected && (!subtitles || app.settings.subtitles);
-                if menu_row(ui, &track.label(), selected, true).clicked() {
+                let label = if subtitles && track.external && !track.filename.is_empty() {
+                    app.extensions
+                        .picker
+                        .entries
+                        .iter()
+                        .find(|(_, p)| p == std::path::Path::new(&track.filename))
+                        .map(|(label, _)| label.clone())
+                        .unwrap_or_else(|| file_name(std::path::Path::new(&track.filename)))
+                } else {
+                    track.label()
+                };
+                if menu_row(ui, &label, selected, true).clicked() {
                     chosen = Some(track.id);
                 }
             }
@@ -1186,9 +1219,47 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                 auto_cc(app, &context);
                 close_popup(hud, app);
             }
-            if subtitles && menu_row(ui, "Add subtitle file…", false, app.ready()).clicked() {
-                app.open(&context, Picker::Subtitle);
-                close_popup(hud, app);
+            if subtitles && app.ready() {
+                let picker = &app.extensions.picker;
+                let mut picked = None;
+                let mut count = 0;
+                for (label, path) in &picker.entries {
+                    if app
+                        .tracks
+                        .iter()
+                        .any(|t| t.kind == "sub" && std::path::Path::new(&t.filename) == path)
+                    {
+                        continue;
+                    }
+                    count += 1;
+                    if menu_row(ui, label, false, true)
+                        .on_hover_text(path.display().to_string())
+                        .clicked()
+                    {
+                        picked = Some(path.clone());
+                    }
+                }
+                if count == 0 {
+                    menu_row(
+                        ui,
+                        if picker.loading() {
+                            "Finding subtitles…"
+                        } else {
+                            "No additional matching subtitles"
+                        },
+                        false,
+                        false,
+                    );
+                }
+                if let Some(path) = picked {
+                    app.command(&["sub-add", &path.to_string_lossy(), "select"]);
+                    app.set_bool("sub-visibility", true);
+                    close_popup(hud, app);
+                }
+                if menu_row(ui, "Browse elsewhere…", false, true).clicked() {
+                    app.open(&context, Picker::Subtitle);
+                    close_popup(hud, app);
+                }
             }
             if let Some(id) = chosen {
                 if !subtitles && app.visual != 0 {

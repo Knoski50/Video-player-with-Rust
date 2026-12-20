@@ -81,6 +81,7 @@ pub fn setup_request() -> Result<bool, String> {
 }
 #[derive(Default)]
 pub struct Extensions {
+    pub picker: crate::subtitles::Picker,
     task: Option<Receiver<Result<Output, String>>>,
     pub status: String,
     pub pending: bool,
@@ -155,7 +156,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-fn folder() -> PathBuf {
+pub(crate) fn folder() -> PathBuf {
     root().with_file_name("captions")
 }
 fn track_id(app: &App, path: &Path) -> Option<i64> {
@@ -377,20 +378,15 @@ struct Job {
 }
 impl Job {
     fn generate(&self, stop: &AtomicBool, progress: impl Fn(PathBuf)) -> Result<Output, String> {
-        use std::hash::{Hash, Hasher};
         let file = &self.file;
         let meta = file.metadata().map_err(|e| e.to_string())?;
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (
+        let dir = folder().join(crate::subtitles::cache_key(
             file,
-            meta.len(),
-            meta.modified().ok(),
+            &meta,
             self.model,
             self.translate,
             self.track,
-        )
-            .hash(&mut hasher);
-        let dir = folder().join(format!("Alara-{:016x}", hasher.finish()));
+        ));
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let stem = file
             .file_stem()

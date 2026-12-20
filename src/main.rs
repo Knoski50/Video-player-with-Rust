@@ -10,6 +10,7 @@ mod hotkeys;
 mod mpv;
 mod preferences;
 mod startup;
+mod subtitles;
 mod ui;
 mod video;
 

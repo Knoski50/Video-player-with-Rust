@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.2
+
+- Open **Subtitles** during playback to choose embedded tracks, matching files and previously generated Auto CC captions directly in Alara.
+- Alara scans local subtitle folders in the background, including nested Subs and Subtitles folders and the disc root for BDMV/STREAM videos. Language-only filenames and paired VobSub files are supported.
+- Reopen the menu to refresh. **Browse elsewhere** remains available for files outside these folders.
+- Windows installer and portable builds are unsigned.
+
 ## v0.2.1
 
 - Scroll over the video to change volume in 5% steps. Menus, settings and the playlist keep their own scrolling.
