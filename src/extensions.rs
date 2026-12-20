@@ -322,7 +322,20 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
             "Captions ready · SRT and VTT saved".to_owned()
         }
         Ok(Output::Message(msg)) => {
-            if msg.starts_with("Installed ") {
+            if let Some(name) = msg
+                .strip_prefix("Installed ")
+                .and_then(|s| s.strip_suffix('.'))
+            {
+                if let Some(index) = MODELS
+                    .iter()
+                    .position(|&m| m == if name == "captions" { "base" } else { name })
+                {
+                    app.settings.caption_model = index;
+                    app.changed(ctx);
+                    if app.settings.auto_cc {
+                        detach(app);
+                    }
+                }
                 app.extensions.pending = app.settings.auto_cc;
             }
             msg

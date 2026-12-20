@@ -12,6 +12,8 @@ Choose one Windows package from [Releases](https://github.com/Knoski50/Video-pla
 - **Alara-Windows-x64.zip** is portable. Extract the entire ZIP to a writable folder and run `alara.exe`. Keep the DLLs next to the executable. Extract future versions into the same folder with Alara closed.
 - **SHA256SUMS.txt** contains release checksums. Compare a download using `Get-FileHash .\Alara-Setup.exe -Algorithm SHA256` in PowerShell. These builds are unsigned.
 
+Drag the empty top strip to move or snap the window, double-click it to maximize or restore, and drag any edge to resize. Double-click the video to toggle fullscreen.
+
 Drop files onto the window or use **Open**. Both packages support the same extension manager. The default installer choices leave optional downloads and update checks off.
 
 Playback settings, window geometry, shortcuts, and the latest 40 media entries live in `alara.json` beside the executable. Alara imports an existing `still-player.json` in the same folder when it first runs without its own settings file. The `screenshots` folder is created there on first capture. You can also open media from the command line with `alara.exe "D:\Media\clip.mkv"`.
@@ -72,7 +74,7 @@ Audio changes take effect after a brief pause in adjustment. Some effects add la
 
 Use **Settings → Extensions** to install or remove a component. The manager checks SHA-256 before extracting downloads from the official Whisper.cpp GitHub release, Hugging Face, Python.org and PyPI. Typical setup needs Windows 10 or 11 x64 with Windows PowerShell and curl. Keep the player open until processing finishes.
 
-For an offline install, download **Alara-AI-Captions.zip** or **Alara-Torrent-Extension.zip** from the matching GitHub release. Verify the checksum, close Alara and extract into the directory containing `alara.exe` (normally `%LOCALAPPDATA%\Programs\Alara`). Merge the components folder. Start Alara and check Extensions. The packs contain the engine with Tiny and a self-contained Python environment respectively. No system Python or pip is needed.
+For an offline install, download **Alara-AI-Captions.zip** or **Alara-Torrent-Extension.zip** from the matching GitHub release. Verify the checksum, close Alara and extract into the directory containing `alara.exe` (normally `%LOCALAPPDATA%\Programs\Alara`). Merge the components folder. Start Alara and check Extensions. The packs contain the engine with Base and a self-contained Python environment respectively. No system Python or pip is needed.
 
 **Updates** are opt-in. Open **Settings → Extensions → Check now**, then **Update and restart**. This downloads the latest stable Windows package from GitHub, checks its SHA-256 against GitHub release metadata, closes Alara, replaces application files and reopens the player. Both installed and portable copies need a writable application folder. Close other copies first. Settings, captions and optional components are preserved. The installed version shown in Windows Apps may still reflect the original installer. Releases are unsigned. Versions through 0.2.2 need one manual upgrade.
 
@@ -82,9 +84,9 @@ Open **Subtitles** to scan for local files without leaving playback. The menu in
 
 ### Auto CC
 
-1. Click **Auto CC** during playback. If prompted, use **Quick install** under **Settings → Extensions** to install Whisper.cpp and Tiny. You can also choose Base, Small or Medium and enable English translation.
+1. Click **Auto CC** during playback. If prompted, use **Quick install** under **Settings → Extensions** to install Whisper.cpp and Base. Tiny is optional. You can also choose Tiny, Small or Medium and enable English translation.
 2. The glowing button means Auto CC is on for this and future local files, including after restart. Click again to stop. Alara processes the selected internal audio track locally on CPU. Long files start near the playhead, continue to the end and then fill in earlier sections. Processing takes time. Switching files cancels unfinished work.
-3. Choose **Show SRT and VTT files** in Extensions to copy completed subtitles such as `Night Train.tiny.srt`. Separate cache folders distinguish files, tracks, models and translation modes. Review transcripts for errors.
+3. Choose **Show SRT and VTT files** in Extensions to copy completed subtitles such as `Night Train.base.srt`. Separate cache folders distinguish files, tracks, models and translation modes. Review transcripts for errors.
 4. To clear the cache, stop Auto CC or wait for completion, then confirm **Settings → Extensions → Delete all generated subtitles**. This turns off Auto CC. Copies outside the cache are unaffected.
 
 Scroll over the video to adjust volume in 5% steps from 0% to 200%.

@@ -8,6 +8,7 @@ const UV: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 pub(crate) struct Brand {
     lockup: TextureHandle,
     mark: TextureHandle,
+    backdrop: std::cell::OnceCell<TextureHandle>,
 }
 
 impl Brand {
@@ -27,6 +28,7 @@ impl Brand {
         }
 
         Ok(Self {
+            backdrop: Default::default(),
             lockup: texture(
                 context,
                 "Alara logo",
@@ -41,6 +43,30 @@ impl Brand {
             .map_err(|error| format!("Cannot load the Alara window icon: {error}"))
     }
 
+    pub(crate) fn home(&self, p: &Painter, view: Rect) {
+        let tex = self.backdrop.get_or_init(|| {
+            let mut image = ColorImage::filled([320, 180], Color32::BLACK);
+            for y in 0..180 {
+                for x in 0..320 {
+                    let u = x as f32 / 319.;
+                    let v = y as f32 / 179.;
+                    let light = (-((u - 0.34).powi(2) * 6. + (v - 0.12).powi(2) * 5.)).exp();
+                    let mist = (-((u - 0.76).powi(2) * 7. + (v - 0.40).powi(2) * 6.)).exp();
+                    let wave = 0.87 + 0.035 * (u * 6.).sin();
+                    let edge = (-(v - wave).abs() * 25.).exp() * 5.
+                        + (-(v - 0.93 + 0.02 * (u * 7.).sin()).abs() * 65.).exp() * 8.;
+                    image[(x, y)] = Color32::from_rgb(
+                        (4. + light * 12. + mist * 7. + edge) as u8,
+                        (6. + light * 22. + mist * 10. + edge * 1.3) as u8,
+                        (10. + light * 32. + mist * 22. + edge * 1.8) as u8,
+                    );
+                }
+            }
+            p.ctx()
+                .load_texture("Midnight", image, TextureOptions::LINEAR)
+        });
+        p.image(tex.id(), view, UV, Color32::WHITE);
+    }
     pub(crate) fn hero(view: Rect) -> Rect {
         let width = (view.width() * 0.54)
             .min((view.height() - 180.0).max(110.0) / 0.80)
@@ -75,6 +101,20 @@ pub(crate) fn apply_taskbar_icon(window: &impl raw_window_handle::HasWindowHandl
     let RawWindowHandle::Win32(win32) = handle.as_raw() else {
         return;
     };
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: *mut std::ffi::c_void,
+            attr: u32,
+            value: *const u32,
+            size: u32,
+        ) -> i32;
+    }
+    // Windows 11 corner preference and dark border. Older DWM versions ignore unsupported attributes.
+    unsafe {
+        DwmSetWindowAttribute(win32.hwnd.get() as _, 33, &2, 4);
+        DwmSetWindowAttribute(win32.hwnd.get() as _, 34, &0x00453830, 4);
+    }
     unsafe {
         // Resource 101 is shared with the executable shell icon and remains
         // valid for the life of the module. egui applies the small window icon.

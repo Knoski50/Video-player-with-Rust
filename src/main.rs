@@ -13,6 +13,7 @@ mod startup;
 mod subtitles;
 mod ui;
 mod video;
+mod window;
 
 use eframe::egui;
 use std::path::PathBuf;
@@ -55,6 +56,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (settings, issue) = preferences::Preferences::load(load_path);
     let paths = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let mut viewport = egui::ViewportBuilder::default()
+        .with_decorations(false)
         .with_app_id(brand::NAME)
         .with_icon(brand::Brand::icon()?)
         .with_inner_size(settings.size)

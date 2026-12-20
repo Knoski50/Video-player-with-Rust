@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.4
+
+- A frameless window with fading minimize, maximize and close buttons. Drag the empty top strip to move or snap, double-click to maximize or restore, and drag the edges to resize.
+- A midnight home screen with a cached gradient, silver logo and shortcuts for recent media. Video playback keeps the full window.
+- Whisper Base is the default for Quick install, the optional Windows installer task and Alara-AI-Captions.zip. Tiny is optional. Selecting Install for any model also installs the engine when needed.
+- Existing users can choose **Settings → Extensions → Base → Use** and remove Tiny if desired. Windows binaries are unsigned.
+
 ## v0.2.3
 
 - Update from **Settings → Extensions → Check now → Update and restart**. Optional launch checks only notify you.

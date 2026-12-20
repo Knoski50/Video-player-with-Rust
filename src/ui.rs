@@ -217,6 +217,9 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             {
                 popup.visible = false;
             }
+            if !app.fullscreen {
+                crate::window::frame(ui, view, alpha);
+            }
             if alpha > 0.001 {
                 let mut painter = ui.painter().clone();
                 painter.set_opacity(alpha);
@@ -283,17 +286,12 @@ fn empty_state(app: &mut App, ui: &mut Ui, view: Rect, brand: &Brand) {
             MUTED,
         );
     } else {
-        glass::gradient(
-            ui.painter(),
-            view,
-            0.0,
-            &[
-                (0.0, Color32::from_rgb(24, 31, 44)),
-                (0.58, Color32::from_rgb(13, 17, 24)),
-                (1.0, Color32::from_rgb(6, 8, 12)),
-            ],
-        );
-        let lockup = Brand::hero(view);
+        brand.home(ui.painter(), view);
+        let recent = !app.settings.recent.is_empty();
+        let mut lockup = Brand::hero(view);
+        if recent {
+            lockup = lockup.translate(vec2(0., -12.));
+        }
         brand.lockup(ui.painter(), lockup, 1.0);
         let button = Rect::from_center_size(
             pos2(view.center().x, lockup.bottom() + 13.0),
@@ -311,14 +309,72 @@ fn empty_state(app: &mut App, ui: &mut Ui, view: Rect, brand: &Brand) {
             14.0,
             SILVER,
         );
-        glass::text(
-            ui.painter(),
-            button.center_bottom() + vec2(0.0, 12.0),
-            Align2::CENTER_TOP,
-            "or drop media here",
-            12.0,
-            MUTED,
-        );
+        if recent {
+            let n = app
+                .settings
+                .recent
+                .len()
+                .min(if view.width() < 720. { 2 } else { 3 });
+            let w = ((view.width() - 64.) / n as f32).min(230.);
+            let y = view.bottom() - if view.height() < 480. { 35. } else { 61. };
+            let mut next = None;
+            for (i, entry) in app.settings.recent.iter().take(n).enumerate() {
+                let r = Rect::from_center_size(
+                    pos2(view.center().x + (i as f32 - (n - 1) as f32 * 0.5) * w, y),
+                    vec2(w - 10., 46.),
+                );
+                let name = file_name(&entry.path);
+                let item = glass::button(ui, r, Id::new(("recent tile", i)), &name, true);
+                let tile = glass::pressed(&item, r);
+                glass::plate(ui.painter(), tile, 13, false, false);
+                glass::feedback(ui.painter(), &item, tile, 13, false);
+                glass::glyph(
+                    ui.painter(),
+                    Glyph::Play,
+                    tile.left_center() + vec2(21., 0.),
+                    0.62,
+                    SILVER,
+                );
+                glass::fitted(
+                    ui.painter(),
+                    Rect::from_min_max(tile.min + vec2(40., 4.), tile.max - vec2(9., 22.)),
+                    &name,
+                    13.,
+                    SILVER,
+                );
+                let time = if entry.position > 0. {
+                    format!("Resume  ·  {}", clock(entry.position))
+                } else {
+                    "Play again".to_owned()
+                };
+                glass::text(
+                    ui.painter(),
+                    tile.min + vec2(40., 30.),
+                    Align2::LEFT_CENTER,
+                    &time,
+                    11.,
+                    MUTED,
+                );
+                if item
+                    .on_hover_text(entry.path.display().to_string())
+                    .clicked()
+                {
+                    next = Some(entry.path.clone());
+                }
+            }
+            if let Some(path) = next {
+                app.open_recent(ui.ctx(), path);
+            }
+        } else {
+            glass::text(
+                ui.painter(),
+                button.center_bottom() + vec2(0., 12.),
+                Align2::CENTER_TOP,
+                "or drop media here",
+                12.,
+                MUTED,
+            );
+        }
         if response.clicked() {
             app.open(ui.ctx(), Picker::Open);
         }
@@ -456,7 +512,17 @@ fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, 
         hud.popup = None;
     }
 
-    let volume = Rect::from_min_size(bounds.right_top() - vec2(180.0, 0.0), vec2(180.0, 42.0));
+    if app.current.is_none() && app.playlist.is_empty() {
+        return;
+    }
+    let corner = if app.fullscreen {
+        bounds.right_top()
+    } else if view.width() < 620. {
+        bounds.right_top() + vec2(0., 26.)
+    } else {
+        view.right_top() + vec2(-151., 22.)
+    };
+    let volume = Rect::from_min_size(corner - vec2(180., 0.), vec2(180., 42.));
     glass::plate(p, volume, 21, false, false);
     let lane = Rect::from_min_size(volume.min + vec2(16.0, 14.0), vec2(115.0, 14.0));
     let fraction = (app.settings.volume / 200.0).clamp(0.0, 1.0) as f32;
@@ -2383,9 +2449,9 @@ fn extensions(app: &mut App, ui: &mut Ui) {
         ui.weak(srt.display().to_string());
     }
     if !installed {
-        ui.weak("Install the engine and one model, then select the model.");
+        ui.weak("Choose any model. The Whisper engine installs automatically.");
     }
-    if !busy && !component("engine").exists() && choice(ui, "Quick install · engine + Tiny") {
+    if !busy && !component("base").is_file() && choice(ui, "Quick install · Whisper + Base") {
         app.extensions.download(&ctx, "captions");
     }
     for (i, (name, label)) in [

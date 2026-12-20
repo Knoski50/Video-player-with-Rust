@@ -83,6 +83,15 @@ impl App {
         settings_path: PathBuf,
         issue: Option<String>,
     ) -> Result<Self, String> {
+        let mut settings = settings;
+        let models = crate::extensions::MODELS;
+        let installed = |i: usize| crate::extensions::component(models[i]).is_file();
+        if !installed(settings.caption_model.min(3)) {
+            settings.caption_model = [1, 0, 2, 3]
+                .into_iter()
+                .find(|&i| installed(i))
+                .unwrap_or(1);
+        }
         let video = Video::new(&player, context)?;
         let mut app = Self {
             extensions: Default::default(),

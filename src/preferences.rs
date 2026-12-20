@@ -72,7 +72,7 @@ impl Default for Preferences {
         Self {
             volume: 100.0,
             update_check: false,
-            caption_model: 0,
+            caption_model: 1,
             auto_cc: false,
             translate_cc: false,
             audio: Default::default(),

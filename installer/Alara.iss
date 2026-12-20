@@ -1,5 +1,5 @@
 #ifndef Version
-#define Version "0.2.3"
+#define Version "0.2.4"
 #endif
 [Setup]
 AppId=Alara.Knoski50
@@ -25,8 +25,7 @@ CloseApplications=yes
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "openwith"; Description: "Add Alara to Open with for common media files"; Flags: unchecked
-Name: "captions"; Description: "Download offline AI captions and Whisper Tiny (about 85 MB)"; Flags: unchecked
-Name: "base"; Description: "Also download Whisper Base (about 148 MB)"; Flags: unchecked
+Name: "captions"; Description: "Download offline AI captions and Whisper Base (about 155 MB)"; Flags: unchecked
 Name: "torrent"; Description: "Download the BitTorrent extension (about 15 MB)"; Flags: unchecked
 [Files]
 Source: "..\payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -58,7 +57,6 @@ Root: HKCU; Subkey: "Software\Classes\.m3u\OpenWithProgids"; ValueType: string; 
 Root: HKCU; Subkey: "Software\Classes\.m3u8\OpenWithProgids"; ValueType: string; ValueName: "Alara.Media"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith
 [Run]
 Filename: "{app}\alara.exe"; Parameters: "--install captions"; Tasks: captions; StatusMsg: "Installing offline captions..."
-Filename: "{app}\alara.exe"; Parameters: "--install base"; Tasks: base; StatusMsg: "Installing Whisper Base..."
 Filename: "{app}\alara.exe"; Parameters: "--install torrent"; Tasks: torrent; StatusMsg: "Installing torrent support..."
 Filename: "{app}\alara.exe"; Description: "Launch Alara"; Flags: postinstall nowait skipifsilent
 [UninstallDelete]
