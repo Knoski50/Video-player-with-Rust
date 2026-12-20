@@ -2,6 +2,8 @@
 
 mod app;
 mod brand;
+#[cfg(windows)]
+mod desktop;
 mod effects;
 mod extensions;
 mod files;
@@ -38,6 +40,13 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    if let Some(arg) = std::env::args_os().nth(1)
+        && (arg == "--explorer-enable" || arg == "--explorer-disable")
+    {
+        desktop::explorer(arg == "--explorer-enable")?;
+        return Ok(());
+    }
     if extensions::setup_request()? {
         return Ok(());
     }
@@ -55,7 +64,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         &settings_path
     };
     let (settings, issue) = preferences::Preferences::load(load_path);
-    let paths = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    #[cfg(windows)]
+    if desktop::forward_queue() {
+        return Ok(());
+    }
+    let paths = std::env::args_os()
+        .skip(1)
+        .filter(|arg| arg != "--enqueue")
+        .map(PathBuf::from)
+        .collect();
     let mut viewport = egui::ViewportBuilder::default()
         .with_decorations(false)
         .with_app_id(brand::NAME)

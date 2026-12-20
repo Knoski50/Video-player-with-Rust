@@ -98,6 +98,7 @@ fn background<T: Send + 'static>(
     rx
 }
 pub struct Browser {
+    pub library: bool,
     dir: PathBuf,
     scan: Option<Receiver<Result<Vec<PathBuf>, String>>>,
     paths: Vec<PathBuf>,
@@ -109,9 +110,21 @@ impl Browser {
     pub fn new(ctx: &Context, dir: PathBuf) -> Self {
         let path = dir.clone();
         Self {
+            library: false,
             dir,
             scan: Some(background(ctx, move || scan(&path))),
             paths: vec![],
+            error: None,
+            pending: None,
+            cache: VecDeque::new(),
+        }
+    }
+    pub fn recent(app: &App) -> Self {
+        Self {
+            library: true,
+            dir: PathBuf::from("Alara recent library"),
+            scan: None,
+            paths: app.settings.recent.iter().map(|r| r.path.clone()).collect(),
             error: None,
             pending: None,
             cache: VecDeque::new(),
@@ -151,6 +164,9 @@ impl Browser {
         }
         if self.pending.is_none() {
             let path = self.paths[index].clone();
+            if !files::extension_matches(&path, VIDEO) || files::local_path(&path).is_err() {
+                return None;
+            }
             self.pending = Some((index, background(ctx, move || preview(&path))));
         }
         None
@@ -182,7 +198,11 @@ pub fn draw(app: &mut App, ui: &mut Ui) {
         return;
     }
     if browser.paths.is_empty() {
-        ui.weak("No videos found in this folder.");
+        ui.weak(if browser.library {
+            "No recent media yet."
+        } else {
+            "No videos found in this folder."
+        });
         return;
     }
     let mut choice = None;
@@ -223,12 +243,36 @@ pub fn draw(app: &mut App, ui: &mut Ui) {
                 }
                 glass::fitted(
                     ui.painter(),
-                    Rect::from_min_max(row.min + vec2(95., 0.), button.max - vec2(4., 0.)),
+                    Rect::from_min_max(
+                        row.min + vec2(95., 0.),
+                        button.max - vec2(4., if browser.library { 18. } else { 0. }),
+                    ),
                     &name,
                     13.5,
                     glass::SILVER,
                 );
-                if response.on_hover_text(&name).clicked() {
+                if browser.library {
+                    let seconds = app
+                        .settings
+                        .recent
+                        .iter()
+                        .find(|e| e.path == *path)
+                        .map_or(0, |e| e.position as u64);
+                    let label = if seconds > 0 {
+                        format!("Resume  ·  {}:{:02}", seconds / 60, seconds % 60)
+                    } else {
+                        "Play again".to_owned()
+                    };
+                    glass::text(
+                        ui.painter(),
+                        row.min + vec2(95., 40.),
+                        egui::Align2::LEFT_CENTER,
+                        &label,
+                        12.,
+                        glass::MUTED,
+                    );
+                }
+                if response.on_hover_text(path.display().to_string()).clicked() {
                     choice = Some(path.clone());
                 }
                 let queued = app.playlist.contains(path);

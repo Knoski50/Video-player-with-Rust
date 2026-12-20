@@ -4,7 +4,7 @@ use std::{
     sync::mpsc::{self, Receiver},
 };
 
-const MEDIA: &[&str] = &[
+pub(crate) const MEDIA: &[&str] = &[
     "mp4", "m4v", "mkv", "avi", "mov", "webm", "wmv", "asf", "mpg", "mpeg", "m2v", "ts", "mts",
     "m2ts", "vob", "flv", "f4v", "3gp", "3g2", "ogv", "mp3", "aac", "m4a", "wav", "flac", "ogg",
     "oga", "opus", "wma", "aiff", "aif", "ac3", "eac3", "dts", "alac", "amr", "ape", "mka", "m4b",

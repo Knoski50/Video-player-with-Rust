@@ -70,6 +70,16 @@ Audio changes take effect after a brief pause in adjustment. Some effects add la
 
 **Convert / export** runs FFmpeg on the original local file in a background worker. Select MP4, MKV, MP3, FLAC or WAV. Set both loop points first to export a segment. MKV copies streams so clip boundaries depend on keyframes. Other formats re-encode. Player effects are excluded. Keep the player open and check the exports folder beside settings. Windows includes ffmpeg.exe. Linux uses ffmpeg on PATH.
 
+## Windows integration and mini-player
+
+Use **A → Picture in picture** while a video is playing. The same player stays above other windows with a compact seek bar and transport controls. Use Restore or Esc to return. **Library** on the home screen and in Playlist shows up to 40 recent files. Visible video thumbnails are decoded on demand and kept in memory while the panel is open.
+
+Taskbar progress and thumbnail buttons are available when the Windows shell supports them. **Settings → Windows** controls the following options.
+
+- Enable system media controls for media keys, supported headsets and Windows playback panels. By default, the title is Alara. Turning off **Hide media information** allows filenames and video previews or cover art to appear, including on the lock screen. Windows controls which information it displays.
+- Keep the display awake while a video plays. Pausing or stopping releases the request. Optional disconnect detection uses the selected device or, in automatic mode, common English headset names. A device that stays listed may not trigger a pause.
+- Add or remove **Play with Alara** and **Add to Alara playlist** for audio and video files. Queueing targets a running copy from the same installation or opens one if absent. Windows 11 may require **Show more options**. Portable users and users who upgraded from an older installer should remove the commands before deleting or moving the folder. The v0.3 installer removes its commands during uninstall.
+
 ## Optional Windows components
 
 Use **Settings → Extensions** to install or remove a component. The manager checks SHA-256 before extracting downloads from the official Whisper.cpp GitHub release, Hugging Face, Python.org and PyPI. Typical setup needs Windows 10 or 11 x64 with Windows PowerShell and curl. Keep the player open until processing finishes.

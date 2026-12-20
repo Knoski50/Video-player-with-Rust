@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0
+
+- Use **A → Picture in picture** for a compact always-on-top player. Click Restore or press Esc to return.
+- Open **Library** on the home screen or in Playlist for recent files with previews and resume times. Existing history and per-video behavior are unchanged.
+- Hover over Alara in the Windows taskbar for previous, play/pause and next controls. The taskbar shows playback progress.
+- Enable **Settings → Windows → Show in Windows media controls** for supported media keys and headset buttons. Media information is hidden by default. Unhiding it can expose filenames and artwork on the lock screen.
+- Alara can keep the display awake during video playback and optionally pause when a recognized audio device disappears.
+- Under **Settings → Windows**, add or remove File Explorer commands for playing and queueing media. Windows 11 may list them under Show more options. The installer can also register Alara in Default apps without changing your choices.
+- Update from **Settings → Extensions** or get the installer or portable ZIP. Windows binaries are unsigned.
+
 ## v0.2.5
 
 - Hover over an arrow in a menu to see its choices alongside the parent. The right-click menu now includes audio devices, stereo mode and audio visualizations. Turn off **Settings → Playback → Open submenus on hover** for click-only navigation.

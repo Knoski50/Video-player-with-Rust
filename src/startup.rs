@@ -13,6 +13,8 @@ use std::{
 
 pub(crate) struct Startup {
     brand: Brand,
+    #[cfg(windows)]
+    desktop: crate::desktop::Desktop,
     dissolve: Option<std::time::Instant>,
     system_reduced: bool,
     focused: bool,
@@ -49,6 +51,8 @@ impl Startup {
             })
             .map_err(|error| format!("Cannot start the playback engine: {error}"))?;
         Ok(Self {
+            #[cfg(windows)]
+            desktop: crate::desktop::Desktop::new(creation),
             brand,
             dissolve: None,
             system_reduced: system_reduced_motion(),
@@ -168,6 +172,8 @@ impl eframe::App for Startup {
             }
             app.open_startup_files(context, std::mem::take(&mut self.paths));
             app.update(context, &self.brand);
+            #[cfg(windows)]
+            self.desktop.sync(app, context);
             if let Some(start) = self.dissolve {
                 let t = start.elapsed().as_secs_f32() / 0.18;
                 if reduced || t >= 1.0 {

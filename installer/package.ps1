@@ -14,8 +14,11 @@ function Check-Process($file,$arguments) {
     if (!$p.WaitForExit(180000)) { $p.Kill(); throw "Timed out running $file $arguments" }
     if ($p.ExitCode) { Get-Content $log; throw "Failed running $file $arguments" }
 }
-Check-Process "$pwd/dist/Alara-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=openwith /DIR=`"$folder`""
+Check-Process "$pwd/dist/Alara-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=openwith,explorer /DIR=`"$folder`""
 if (!(Test-Path "HKCU:\Software\Classes\Alara.Media\shell\open\command")) { throw 'Open With registration missing' }
+if ((Get-ItemPropertyValue 'HKCU:\Software\Alara\Capabilities\FileAssociations' '.mp4') -ne 'Alara.Media') {throw 'Default app registration missing'}
+$queueKey = 'HKCU:\Software\Classes\SystemFileAssociations\video\shell\Alara.Queue'
+if (!(Test-Path "$queueKey\command")) {throw 'Queue registration missing'}
 if (Test-Path "$folder/components") {throw 'Unexpected optional downloads'}
 Check-Process "$folder/alara.exe" '--install captions'
 if (Test-Path "$folder/components/ggml-tiny.bin") {throw "Tiny should not be installed"}
@@ -38,3 +41,5 @@ try {
 Check-Process "$folder/unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
 if (Test-Path "$folder/alara.exe") {throw 'Uninstall failed'}
 if (Test-Path "HKCU:\Software\Classes\Alara.Media") {throw 'Registry cleanup failed'}
+
+if (Test-Path $queueKey) {throw 'Explorer cleanup failed'}

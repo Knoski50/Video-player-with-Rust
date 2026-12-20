@@ -52,6 +52,7 @@ pub(crate) struct App {
     pub device: String,
     pub conversion: Option<Receiver<String>>,
     pub export_status: String,
+    pub pip: Option<(egui::Vec2, Option<egui::Pos2>, bool)>,
     pub fullscreen: bool,
     pub show_playlist: bool,
     pub show_settings: bool,
@@ -121,6 +122,7 @@ impl App {
             device: "auto".into(),
             conversion: None,
             export_status: String::new(),
+            pip: None,
             fullscreen: false,
             show_playlist: false,
             show_settings: false,
@@ -512,7 +514,43 @@ impl App {
         }
     }
 
+    pub fn toggle_pip(&mut self, ctx: &egui::Context) {
+        use egui::{ViewportCommand as V, WindowLevel as Level, vec2};
+        self.last_activity = Instant::now();
+        if let Some((size, pos, max)) = self.pip.take() {
+            ctx.send_viewport_cmd(V::WindowLevel(Level::Normal));
+            ctx.send_viewport_cmd(V::Maximized(false));
+            ctx.send_viewport_cmd(V::MinInnerSize(vec2(560., 360.)));
+            ctx.send_viewport_cmd(V::InnerSize(size));
+            if let Some(pos) = pos {
+                ctx.send_viewport_cmd(V::OuterPosition(pos));
+            }
+            if max {
+                ctx.send_viewport_cmd(V::Maximized(true));
+            }
+        } else if self.has_video() {
+            let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+            self.pip = Some((
+                self.settings.size.into(),
+                self.settings.position.map(Into::into),
+                max,
+            ));
+            self.show_playlist = false;
+            self.show_settings = false;
+            self.capture = None;
+            if self.fullscreen {
+                self.fullscreen(ctx, false);
+            }
+            ctx.send_viewport_cmd(V::Maximized(false));
+            ctx.send_viewport_cmd(V::MinInnerSize(vec2(320., 180.)));
+            ctx.send_viewport_cmd(V::InnerSize(vec2(480., 270.)));
+            ctx.send_viewport_cmd(V::WindowLevel(Level::AlwaysOnTop));
+        }
+    }
     pub fn fullscreen(&mut self, context: &egui::Context, value: bool) {
+        if value && self.pip.is_some() {
+            self.toggle_pip(context);
+        }
         self.fullscreen = value;
         self.last_activity = Instant::now();
         context.send_viewport_cmd(ViewportCommand::Fullscreen(value));
@@ -583,7 +621,9 @@ impl App {
             }
             Action::Fullscreen => self.fullscreen(context, !self.fullscreen),
             Action::ExitFullscreen => {
-                if !crate::ui::dismiss_menu(context) && self.fullscreen {
+                if self.pip.is_some() {
+                    self.toggle_pip(context);
+                } else if !crate::ui::dismiss_menu(context) && self.fullscreen {
                     self.fullscreen(context, false);
                 }
             }
@@ -746,7 +786,27 @@ impl App {
                         self.apply_end_mode();
                     }
                 }
-                Property::Devices(v) => self.devices = v,
+                Property::Devices(v) => {
+                    if self.settings.pause_disconnect
+                        && self.ready()
+                        && !self.paused
+                        && self.devices.iter().any(|old| {
+                            let name = old.title.to_ascii_lowercase();
+                            let relevant = if self.device == "auto" {
+                                ["headphone", "headset", "earbud", "airpod"]
+                                    .iter()
+                                    .any(|s| name.contains(s))
+                            } else {
+                                old.kind == self.device
+                            };
+                            relevant && !v.iter().any(|new| new.kind == old.kind)
+                        })
+                    {
+                        self.set_bool("pause", true);
+                        self.notice(context, "Audio device disconnected · paused".into());
+                    }
+                    self.devices = v;
+                }
                 Property::Chapters(v) => self.chapters = v,
                 Property::Decoder(name) => self.decoder = name,
                 _ => {}
@@ -835,9 +895,13 @@ impl App {
         while let Some(event) = self.player.event() {
             self.event(context, event);
         }
+        if self.pip.is_some() && !self.loading() && !self.has_video() {
+            self.toggle_pip(context);
+        }
         context.input(|input| {
             let viewport = input.viewport();
-            if !self.fullscreen
+            if self.pip.is_none()
+                && !self.fullscreen
                 && viewport.maximized != Some(true)
                 && viewport.minimized != Some(true)
             {

@@ -202,7 +202,8 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             if background.double_clicked() {
                 app.fullscreen(context, !app.fullscreen);
             }
-            if background.secondary_clicked()
+            if app.pip.is_none()
+                && background.secondary_clicked()
                 && let Some(pointer) = background.interact_pointer_pos()
             {
                 hud.show(
@@ -432,6 +433,51 @@ fn icon(p: &Painter, ui: &Ui, rect: Rect, icon: IconButton, selected: bool) -> b
 }
 
 fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, hud: &mut Hud) {
+    if app.pip.is_some() {
+        let rect = Rect::from_min_size(view.min + vec2(12., 10.), vec2(87., 30.));
+        let restore = glass::button(ui, rect, Id::new("restore player"), "Restore", true);
+        glass::plate(p, rect, 14, false, false);
+        glass::feedback(p, &restore, rect, 14, false);
+        glass::text(
+            p,
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "Restore",
+            13.,
+            SILVER,
+        );
+        if restore.clicked() {
+            app.toggle_pip(ui.ctx());
+        }
+        transport(app, ui, p, view.center() + vec2(0., 8.));
+        let lane = Rect::from_min_max(
+            view.left_bottom() + vec2(18., -30.),
+            view.right_bottom() - vec2(18., 10.),
+        );
+        let (seek, value) = glass::slider(
+            ui,
+            lane,
+            Id::new("mini seek"),
+            "Seek",
+            (app.position / app.duration.max(0.001)) as f32,
+            0.01,
+        );
+        glass::rail(
+            p,
+            lane,
+            (app.position / app.duration.max(0.001)) as f32,
+            seek.hovered(),
+            3.,
+        );
+        if let Some(v) = value {
+            app.command(&[
+                "seek",
+                &(v as f64 * app.duration).to_string(),
+                "absolute+exact",
+            ]);
+        }
+        return;
+    }
     let inset = (view.width() * 0.032).clamp(18.0, 31.0);
     let bounds = view.shrink2(vec2(inset, 22.0));
     if app.ready() && app.has_video() {
@@ -543,6 +589,24 @@ fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, 
     }
 
     if !app.ready() && !app.loading() && app.playlist.is_empty() {
+        let rect = Rect::from_min_size(top_group.right_top() + vec2(10., 3.), vec2(91., 36.));
+        let r = glass::button(ui, rect, Id::new("recent library"), "Library", true);
+        glass::plate(p, rect, 18, false, false);
+        glass::feedback(p, &r, rect, 18, false);
+        glass::text(
+            p,
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "Library",
+            14.,
+            SILVER,
+        );
+        if r.clicked() {
+            app.folder = Some(crate::folder::Browser::recent(app));
+            app.show_playlist = true;
+            app.show_settings = false;
+            hud.popup = None;
+        }
         return;
     }
     let corner = if app.fullscreen {
@@ -941,7 +1005,7 @@ fn menu_title(menu: Menu) -> &'static str {
 
 fn draw_popup(app: &mut App, ui: &mut Ui, view: Rect, hud: &mut Hud, popup: Popup, opacity: f32) {
     let rows = match popup.menu {
-        Menu::Quick => 8,
+        Menu::Quick => 9,
         Menu::Visual => 4,
         Menu::Stereo => 5,
         Menu::Devices => app.devices.len().max(1),
@@ -1128,6 +1192,10 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
     match popup.menu {
         Menu::Quick => {
             let ready = app.ready();
+            if menu_row(ui, "Picture in picture", false, app.has_video()).clicked() {
+                app.toggle_pip(&context);
+                close_popup(hud, app);
+            }
             if menu_row(
                 ui,
                 &format!("Loop    ·    {}", app.settings.repeat.label()),
@@ -1579,7 +1647,9 @@ fn playlist(app: &mut App, ui: &mut Ui, view: Rect) {
         |ui| {
             ui.set_clip_rect(area);
             ui.horizontal(|ui| {
-                ui.heading(if app.folder.is_some() {
+                ui.heading(if app.folder.as_ref().is_some_and(|f| f.library) {
+                    "Recent media"
+                } else if app.folder.is_some() {
                     "Choose file"
                 } else {
                     "Playlist"
@@ -1608,6 +1678,9 @@ fn playlist(app: &mut App, ui: &mut Ui, view: Rect) {
                     } else {
                         app.open(ui.ctx(), Picker::Add);
                     }
+                }
+                if glass::label_button(ui, "Library", false, true).clicked() {
+                    app.folder = Some(crate::folder::Browser::recent(app));
                 }
                 if glass::label_button(ui, "Shuffle", app.settings.shuffle, true).clicked() {
                     app.toggle_shuffle();
@@ -1889,6 +1962,8 @@ fn settings(app: &mut App, context: &egui::Context, openness: f32) {
                     "Tools",
                     "Shortcuts",
                     "Extensions",
+                    #[cfg(windows)]
+                    "Windows",
                 ]
                 .into_iter()
                 .enumerate()
@@ -1909,6 +1984,8 @@ fn settings(app: &mut App, context: &egui::Context, openness: f32) {
                     3 => tools_panel(app, ui),
                     4 => shortcuts(app, ui),
                     5 => extensions(app, ui),
+                    #[cfg(windows)]
+                    6 => windows_settings(app, ui),
                     _ => playback_settings(app, ui),
                 });
         });
@@ -2670,4 +2747,48 @@ fn extensions(app: &mut App, ui: &mut Ui) {
             });
         });
     }
+}
+
+#[cfg(windows)]
+fn windows_settings(app: &mut App, ui: &mut Ui) {
+    ui.heading("Windows media controls");
+    let mut changed = toggle(
+        ui,
+        "Show in Windows media controls",
+        &mut app.settings.system_media,
+    );
+    ui.weak("Enables media keys and supported headset controls. Windows may show playback on the lock screen.");
+    if app.settings.system_media {
+        changed |= toggle(ui, "Hide media information", &mut app.settings.hide_title);
+    }
+    changed |= toggle(
+        ui,
+        "Keep the display awake during video playback",
+        &mut app.settings.prevent_sleep,
+    );
+    changed |= toggle(
+        ui,
+        "Pause when headphones disconnect",
+        &mut app.settings.pause_disconnect,
+    );
+    ui.weak("Detects a removed selected output or a recognized headset in the device list.");
+    if changed {
+        app.changed(ui.ctx());
+    }
+    ui.separator();
+    ui.heading("File Explorer");
+    ui.weak("Add Play with Alara and Add to Alara playlist to the audio and video context menus for this Windows account.");
+    ui.horizontal(|ui| {
+        for (label, enable) in [("Add commands", true), ("Remove commands", false)] {
+            if glass::label_button(ui, label, false, true).clicked() {
+                let note = match crate::desktop::explorer(enable) {
+                    Ok(()) if enable => "Explorer commands added".into(),
+                    Ok(()) => "Explorer commands removed".into(),
+                    Err(e) => format!("Explorer integration failed · {e}"),
+                };
+                app.notice(ui.ctx(), note);
+            }
+        }
+    });
+    ui.weak("On Windows 11, select Show more options to see these commands.");
 }
