@@ -2,6 +2,8 @@
 
 ## v0.2.5
 
+- Hover over an arrow in a menu to see its choices alongside the parent. The right-click menu now includes audio devices, stereo mode and audio visualizations. Turn off **Settings → Playback → Open submenus on hover** for click-only navigation.
+
 - Fixed the stale title, timeline and controls on the home screen after playback ends and the playlist is emptied.
 - Enable **Settings → Playback → Pause on the last video frame** to keep the final frame visible and seek back. This pauses automatic playlist advancement and repeat until you continue manually.
 - **Playlist → Choose file** lists nearby videos with on-demand thumbnails. Select a row to play or use **+** to queue. **Browse elsewhere** still supports multiple files.

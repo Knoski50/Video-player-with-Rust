@@ -26,6 +26,7 @@ enum Menu {
     Quick,
     Visual,
     Stereo,
+    Devices,
     Open,
     Recent,
     Audio,
@@ -47,6 +48,9 @@ struct Popup {
 #[derive(Clone, Copy, Default)]
 struct Hud {
     popup: Option<Popup>,
+    child: Option<Popup>,
+    hover: Option<(Menu, Instant)>,
+    over_row: bool,
 }
 
 impl Hud {
@@ -54,6 +58,8 @@ impl Hud {
         let visible = !self
             .popup
             .is_some_and(|popup| popup.visible && popup.menu == menu);
+        self.child = None;
+        self.hover = None;
         self.popup = Some(Popup {
             menu,
             anchor,
@@ -102,8 +108,10 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             context.request_repaint_after(INACTIVITY - elapsed);
         }
     }
+    hud.over_row = false;
     let picking = hud
-        .popup
+        .child
+        .or(hud.popup)
         .is_some_and(|p| p.visible && p.menu == Menu::Subtitles)
         && app.ready();
     app.extensions.picker.update(
@@ -211,7 +219,9 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
                 && context.input(|input| {
                     input.pointer.any_pressed()
                         && input.pointer.interact_pos().is_some_and(|point| {
-                            !popup.bounds.contains(point) && !popup.anchor.contains(point)
+                            !popup.bounds.contains(point)
+                                && !popup.anchor.contains(point)
+                                && !hud.child.is_some_and(|c| c.bounds.contains(point))
                         })
                 })
             {
@@ -246,9 +256,27 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             if let Some(popup) = hud.popup {
                 if open > 0.001 || popup.visible {
                     draw_popup(app, ui, view, &mut hud, popup, open);
+                    if !hud.over_row {
+                        hud.hover = None;
+                    }
+                    if hud.popup.is_some_and(|p| p.visible) {
+                        let opacity = glass::animate(
+                            context,
+                            hud_id().with("submenu"),
+                            hud.child.is_some(),
+                            0.12,
+                        );
+                        if let Some(child) = hud.child {
+                            draw_popup(app, ui, view, &mut hud, child, opacity * open);
+                        }
+                    }
                 } else {
                     hud.popup = None;
                 }
+            }
+            if !hud.popup.is_some_and(|p| p.visible) {
+                hud.child = None;
+                hud.hover = None;
             }
             if !popup_open {
                 notices(app, ui, view);
@@ -900,6 +928,7 @@ fn menu_title(menu: Menu) -> &'static str {
         Menu::Quick => "Alara",
         Menu::Visual => "Sound visualization",
         Menu::Stereo => "Stereo mode",
+        Menu::Devices => "Audio device",
         Menu::Open => "Open media",
         Menu::Recent => "Recently played",
         Menu::Audio => "Audio tracks",
@@ -915,6 +944,7 @@ fn draw_popup(app: &mut App, ui: &mut Ui, view: Rect, hud: &mut Hud, popup: Popu
         Menu::Quick => 8,
         Menu::Visual => 4,
         Menu::Stereo => 5,
+        Menu::Devices => app.devices.len().max(1),
         Menu::Open => 4,
         Menu::Recent => app.settings.recent.len().clamp(1, 12),
         Menu::Audio => app
@@ -932,29 +962,59 @@ fn draw_popup(app: &mut App, ui: &mut Ui, view: Rect, hud: &mut Hud, popup: Popu
                     .count()
         }
         Menu::Speed => 7,
-        Menu::Context => 11,
+        Menu::Context => 14,
         Menu::Aspect => RATIOS.len(),
     };
     let gallery = view.shrink(12.0);
-    let width = (if popup.menu == Menu::Subtitles {
+    let child = hud.child.is_some_and(|c| c.menu == popup.menu);
+    let parent = hud.popup.unwrap().bounds;
+    let width = (if matches!(popup.menu, Menu::Subtitles | Menu::Devices) {
         360.0_f32
     } else {
         240.0
     })
     .min(gallery.width());
-    let quick = matches!(popup.menu, Menu::Quick | Menu::Visual | Menu::Stereo);
+    let width = if child {
+        let space = (gallery.right() - parent.right()).max(parent.left() - gallery.left());
+        width.min((space - 3.).max(140.))
+    } else {
+        width
+    };
+    let quick = popup.menu == Menu::Quick;
     let cap = if quick {
         (gallery.bottom() - popup.anchor.bottom() - 10.).max(60.)
     } else {
         gallery.height()
     };
     let height = (46.0 + rows as f32 * 32.0).min(cap);
-    let x = if popup.above {
+    let x = if child {
+        if gallery.right() - parent.right() >= width + 3.
+            || gallery.right() - parent.right() >= parent.left() - gallery.left()
+        {
+            parent.right() + 3.
+        } else {
+            parent.left() - width - 3.
+        }
+    } else if popup.menu == Menu::Context {
+        let reserve = 240_f32.min(gallery.width() - width - 3.);
+        let x = popup.anchor.left();
+        if x - gallery.left() < reserve + 3. && gallery.right() - x - width < reserve + 3. {
+            if x + width / 2. < gallery.center().x {
+                gallery.right() - width - reserve - 3.
+            } else {
+                gallery.left() + reserve + 3.
+            }
+        } else {
+            x
+        }
+    } else if popup.above {
         popup.anchor.right() - width
     } else {
         popup.anchor.left()
     };
-    let y = if popup.above {
+    let y = if child {
+        popup.anchor.top() - 38.
+    } else if popup.above {
         popup.anchor.top() - height - 10.0
     } else {
         popup.anchor.bottom() + 10.0
@@ -974,10 +1034,18 @@ fn draw_popup(app: &mut App, ui: &mut Ui, view: Rect, hud: &mut Hud, popup: Popu
         origin + vec2(0.0, delta * (1.0 - opacity)),
         vec2(width, height),
     );
-    if let Some(active) = hud.popup.as_mut() {
+    if let Some(active) = if child {
+        hud.child.as_mut()
+    } else {
+        hud.popup.as_mut()
+    } {
         active.bounds = rect;
     }
-    let blocker = ui.interact(rect, Id::new("glass popup background"), Sense::click());
+    let blocker = ui.interact(
+        rect,
+        Id::new(("glass popup background", child)),
+        Sense::click(),
+    );
     if popup.visible {
         blocker.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Panel, true, menu_title(popup.menu))
@@ -1139,20 +1207,9 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                 app.set_wallpaper();
                 close_popup(hud, app);
             }
-            if menu_row(
-                ui,
-                "Sound visualization   ›",
-                app.visual != 0,
-                ready && !app.has_video() && app.tracks.iter().any(|t| t.kind == "audio"),
-            )
-            .on_hover_text("Available during audio-only playback")
-            .clicked()
-            {
-                hud.show(Menu::Visual, popup.anchor, false);
-            }
-            if menu_row(ui, "Stereo mode   ›", false, true).clicked() {
-                hud.show(Menu::Stereo, popup.anchor, false);
-            }
+            let enabled = ready && !app.has_video() && app.tracks.iter().any(|t| t.kind == "audio");
+            submenu(ui, hud, app, Menu::Visual, enabled);
+            submenu(ui, hud, app, Menu::Stereo, true);
             if menu_row(
                 ui,
                 if ready || app.loading() {
@@ -1227,9 +1284,7 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                     close_popup(hud, app);
                 }
             }
-            if menu_row(ui, "Recently played   ›", false, true).clicked() {
-                hud.show(Menu::Recent, popup.anchor, popup.above);
-            }
+            submenu(ui, hud, app, Menu::Recent, true);
         }
         Menu::Recent => {
             let mut chosen = None;
@@ -1374,7 +1429,26 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                 }
             }
         }
-        Menu::Context => context_menu(app, ui, hud, popup),
+        Menu::Devices => {
+            let mut pick = None;
+            if app.devices.is_empty() {
+                menu_row(ui, "No devices found", false, false);
+            }
+            for d in &app.devices {
+                if menu_row(ui, &d.title, d.kind == app.device, true)
+                    .on_hover_text(&d.title)
+                    .clicked()
+                {
+                    pick = Some(d.kind.clone());
+                }
+            }
+            if let Some(id) = pick {
+                app.command(&["set", "audio-device", &id]);
+                app.device = id;
+                close_popup(hud, app);
+            }
+        }
+        Menu::Context => context_menu(app, ui, hud),
         Menu::Aspect => {
             for (label, ratio) in RATIOS {
                 if menu_row(ui, label, app.settings.aspect == ratio, true).clicked() {
@@ -1388,7 +1462,42 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
     }
 }
 
-fn context_menu(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
+fn submenu(ui: &mut Ui, hud: &mut Hud, app: &App, menu: Menu, enabled: bool) {
+    let active = hud.child.is_some_and(|child| child.menu == menu);
+    let response = menu_row(ui, &format!("{}   ›", menu_title(menu)), active, enabled);
+    if !enabled {
+        return;
+    }
+    let mut open = response.clicked();
+    if app.settings.hover_submenus && response.hovered() {
+        hud.over_row = true;
+        let since = match hud.hover {
+            Some((m, t)) if m == menu => t,
+            _ => Instant::now(),
+        };
+        hud.hover = Some((menu, since));
+        let delay = Duration::from_millis(130);
+        if since.elapsed() >= delay {
+            open = true;
+        } else {
+            ui.ctx()
+                .request_repaint_after(delay.saturating_sub(since.elapsed()));
+        }
+    }
+    if active {
+        hud.child.as_mut().unwrap().anchor = response.rect;
+    } else if open {
+        hud.child = Some(Popup {
+            menu,
+            above: false,
+            anchor: response.rect,
+            bounds: Rect::NOTHING,
+            visible: true,
+        });
+        ui.ctx().request_repaint();
+    }
+}
+fn context_menu(app: &mut App, ui: &mut Ui, hud: &mut Hud) {
     let ctx = ui.ctx().clone();
     if menu_row(
         ui,
@@ -1428,14 +1537,24 @@ fn context_menu(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
         app.screenshot();
         close_popup(hud, app);
     }
-    for (label, menu) in [
-        ("Aspect ratio   ›", Menu::Aspect),
-        ("Audio tracks   ›", Menu::Audio),
-        ("Subtitles   ›", Menu::Subtitles),
+    for menu in [
+        Menu::Aspect,
+        Menu::Audio,
+        Menu::Devices,
+        Menu::Stereo,
+        Menu::Visual,
+        Menu::Subtitles,
     ] {
-        if menu_row(ui, label, false, true).clicked() {
-            hud.show(menu, popup.anchor, popup.above);
-        }
+        submenu(
+            ui,
+            hud,
+            app,
+            menu,
+            menu != Menu::Visual
+                || (app.ready()
+                    && !app.has_video()
+                    && app.tracks.iter().any(|t| t.kind == "audio")),
+        );
     }
     if menu_row(ui, "Settings…", false, true).clicked() {
         app.show_settings = true;
@@ -1837,6 +1956,11 @@ fn playback_settings(app: &mut App, ui: &mut Ui) {
         ui,
         "Show logo while starting",
         &mut app.settings.startup_animation,
+    );
+    changed |= toggle(
+        ui,
+        "Open submenus on hover",
+        &mut app.settings.hover_submenus,
     );
     changed |= toggle(ui, "Reduce motion", &mut app.settings.reduce_motion);
     let current = RATIOS
