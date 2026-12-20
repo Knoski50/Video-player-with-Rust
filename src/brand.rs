@@ -2,6 +2,7 @@ use eframe::egui::{
     self, Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2,
 };
 
+pub(crate) const LOCKUP: &[u8] = include_bytes!("../assets/lockup.png");
 pub(crate) const NAME: &str = "Alara";
 const UV: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 
@@ -33,11 +34,7 @@ impl Brand {
 
         Ok(Self {
             backdrop: Default::default(),
-            lockup: texture(
-                context,
-                "Alara logo",
-                include_bytes!("../assets/lockup.png"),
-            )?,
+            lockup: texture(context, "Alara logo", LOCKUP)?,
             mark: texture(context, "Alara mark", include_bytes!("../assets/mark.png"))?,
         })
     }
@@ -47,8 +44,9 @@ impl Brand {
             .map_err(|error| format!("Cannot load the Alara window icon: {error}"))
     }
 
-    pub(crate) fn home(&self, p: &Painter, view: Rect) {
-        let tex = self.backdrop.get_or_init(|| {
+    pub(crate) fn wallpaper() -> &'static ColorImage {
+        static WALL: std::sync::OnceLock<ColorImage> = std::sync::OnceLock::new();
+        WALL.get_or_init(|| {
             let mut image = ColorImage::filled([320, 180], Color32::BLACK);
             for y in 0..180 {
                 for x in 0..320 {
@@ -66,6 +64,17 @@ impl Brand {
                     );
                 }
             }
+            image
+        })
+    }
+
+    pub(crate) fn home_rect(view: Rect, recent: bool) -> Rect {
+        Self::hero(view).translate(vec2(0., if recent { -12. } else { 0. }))
+    }
+
+    pub(crate) fn home(&self, p: &Painter, view: Rect) {
+        let tex = self.backdrop.get_or_init(|| {
+            let image = Self::wallpaper().clone();
             p.ctx()
                 .load_texture("Midnight", image, TextureOptions::LINEAR)
         });
@@ -105,20 +114,7 @@ pub(crate) fn apply_taskbar_icon(window: &impl raw_window_handle::HasWindowHandl
     let RawWindowHandle::Win32(win32) = handle.as_raw() else {
         return;
     };
-    #[link(name = "dwmapi")]
-    unsafe extern "system" {
-        fn DwmSetWindowAttribute(
-            hwnd: *mut std::ffi::c_void,
-            attr: u32,
-            value: *const u32,
-            size: u32,
-        ) -> i32;
-    }
-    // Windows 11 corner preference and dark border. Older DWM versions ignore unsupported attributes.
-    unsafe {
-        DwmSetWindowAttribute(win32.hwnd.get() as _, 33, &2, 4);
-        DwmSetWindowAttribute(win32.hwnd.get() as _, 34, &0x00453830, 4);
-    }
+    window_style(win32.hwnd.get() as _);
     unsafe {
         // Resource 101 is shared with the executable shell icon and remains
         // valid for the life of the module. egui applies the small window icon.
@@ -135,4 +131,40 @@ pub(crate) fn apply_taskbar_icon(window: &impl raw_window_handle::HasWindowHandl
             }
         }
     }
+}
+
+#[cfg(windows)]
+pub(crate) fn window_style(hwnd: windows_sys::Win32::Foundation::HWND) -> bool {
+    // Windows 11 corner preference and the player's dark silver border.
+    unsafe {
+        let rounded = DwmSetWindowAttribute(hwnd, 33, &2, 4) >= 0;
+        DwmSetWindowAttribute(hwnd, 34, &0x00453830, 4);
+        rounded
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn startup_transitions(
+    window: &impl raw_window_handle::HasWindowHandle,
+    disabled: bool,
+) {
+    if let Ok(handle) = window.window_handle()
+        && let raw_window_handle::RawWindowHandle::Win32(win) = handle.as_raw()
+    {
+        // DWMWA_TRANSITIONS_FORCEDISABLED applies only to this HWND.
+        unsafe {
+            DwmSetWindowAttribute(win.hwnd.get() as _, 3, &u32::from(disabled), 4);
+        }
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    pub(crate) fn DwmSetWindowAttribute(
+        hwnd: *mut std::ffi::c_void,
+        attr: u32,
+        value: *const u32,
+        size: u32,
+    ) -> i32;
 }

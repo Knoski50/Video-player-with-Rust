@@ -233,7 +233,7 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             }
             if alpha > 0.001 {
                 let mut painter = ui.painter().clone();
-                painter.set_opacity(alpha);
+                painter.multiply_opacity(alpha);
                 overlays(
                     app,
                     ui,
@@ -262,7 +262,7 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             };
             if opacity > 0.001 && (app.ready() || app.loading() || !app.playlist.is_empty()) {
                 let mut painter = ui.painter().clone();
-                painter.set_opacity(opacity);
+                painter.multiply_opacity(opacity);
                 volume_controls(app, ui, &painter, view, flash > 0.001);
             }
             let visible = app.ready()
@@ -366,11 +366,9 @@ fn empty_state(app: &mut App, ui: &mut Ui, view: Rect, brand: &Brand) {
     } else {
         brand.home(ui.painter(), view);
         let recent = !app.settings.recent.is_empty();
-        let mut lockup = Brand::hero(view);
-        if recent {
-            lockup = lockup.translate(vec2(0., -12.));
-        }
+        let lockup = Brand::home_rect(view, recent);
         brand.lockup(ui.painter(), lockup, 1.0);
+        ui.multiply_opacity(app.launch_opacity);
         let button = Rect::from_center_size(
             pos2(view.center().x, lockup.bottom() + 13.0),
             vec2(139.0, 37.0),

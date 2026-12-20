@@ -12,6 +12,8 @@ mod glass;
 mod hotkeys;
 mod mpv;
 mod preferences;
+#[cfg(any(windows, test))]
+mod scene;
 #[cfg(windows)]
 mod splash;
 mod startup;
@@ -90,6 +92,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let options = eframe::NativeOptions {
         viewport,
+        centered: cfg!(windows) && settings.position.is_none() && settings.startup_animation,
         renderer: eframe::Renderer::Glow,
         vsync: true,
         persist_window: false,

@@ -50,7 +50,8 @@ pub(crate) struct Startup {
     splash: Option<crate::splash::Splash>,
     #[cfg(windows)]
     desktop: crate::desktop::Desktop,
-    dissolve: Option<std::time::Instant>,
+    dissolve: Option<f32>,
+    recent: bool,
     system_reduced: bool,
     focused: bool,
     first_paint: Option<Arc<OnceLock<()>>>,
@@ -75,6 +76,10 @@ impl Startup {
         #[cfg(windows)]
         crate::brand::apply_taskbar_icon(creation);
 
+        #[cfg(windows)]
+        if launch.splash.is_some() {
+            crate::brand::startup_transitions(creation, true);
+        }
         let show_logo = settings.startup_animation;
         let brand = Brand::new(&context)?;
         let _ = launch.notify.send(context);
@@ -85,6 +90,7 @@ impl Startup {
             #[cfg(windows)]
             splash: launch.splash,
             dissolve: None,
+            recent: !settings.recent.is_empty(),
             system_reduced: system_reduced_motion(),
             focused: false,
             first_paint: show_logo.then(|| Arc::new(OnceLock::new())),
@@ -125,7 +131,7 @@ impl Startup {
                 let rect = ui.max_rect();
                 let logo = Brand::hero(rect);
                 if let Some(done) = &self.first_paint {
-                    paint_logo(&self.brand, ui.painter(), rect);
+                    paint_logo(&self.brand, ui.painter(), rect, self.recent);
                     if done.get().is_none() {
                         // A discarded layout pass must not count as a presented frame.
                         let done = done.clone();
@@ -172,8 +178,8 @@ impl eframe::App for Startup {
             .as_ref()
             .is_some_and(|done| done.get().is_none());
         #[cfg(windows)]
-        if !waiting_for_frame {
-            self.splash.take();
+        if !waiting_for_frame && self.splash.take().is_some() {
+            crate::brand::startup_transitions(_frame, false);
         }
         if !waiting_for_frame && self.initial_settings.is_some() {
             // eframe's single Glow viewport makes the window GL context
@@ -197,7 +203,7 @@ impl eframe::App for Startup {
         }
         self.focused = focused;
         if self.app.is_some() && self.first_paint.is_some() {
-            self.dissolve = Some(std::time::Instant::now());
+            self.dissolve = Some(0.);
         }
         if self.app.is_some() || self.error.is_some() {
             self.first_paint = None;
@@ -208,24 +214,36 @@ impl eframe::App for Startup {
                 context.style_mut(|s| s.animation_time = if reduced { 0.0 } else { 0.15 });
             }
             app.open_startup_files(context, std::mem::take(&mut self.paths));
+            // Let the first UI frame warm textures and fonts under the splash.
+            // Count each presented frame once, even on multi-pass layouts.
+            let opacity = if !reduced && let Some(elapsed) = self.dissolve {
+                let t = (elapsed / 0.20).min(1.);
+                if context.current_pass_index() == 0 {
+                    let dt = context.input(|i| i.unstable_dt).clamp(0., 1. / 30.);
+                    self.dissolve = Some(elapsed + dt);
+                }
+                t * t * (3. - 2. * t)
+            } else {
+                1.
+            };
+            app.launch_opacity = opacity;
             app.update(context, &self.brand);
             #[cfg(windows)]
             self.desktop.sync(app, context);
-            if let Some(start) = self.dissolve {
-                let t = start.elapsed().as_secs_f32() / 0.18;
-                if reduced || t >= 1.0 {
-                    self.dissolve = None;
-                } else {
+            if opacity >= 1. {
+                self.dissolve = None;
+            } else {
+                // Home already contains the exact launch scene. Fade its
+                // controls only, so the logo stays at full contrast.
+                if app.ready() || app.loading() || !app.playlist.is_empty() {
                     let mut paint = context.layer_painter(egui::LayerId::new(
                         egui::Order::Tooltip,
                         egui::Id::new("launch dissolve"),
                     ));
-                    paint.set_opacity(1.0 - t * t * (3.0 - 2.0 * t));
-                    let view = context.content_rect();
-                    paint.rect_filled(view, 0, Color32::BLACK);
-                    paint_logo(&self.brand, &paint, view);
-                    context.request_repaint();
+                    paint.set_opacity(1. - opacity);
+                    paint_logo(&self.brand, &paint, context.content_rect(), self.recent);
                 }
+                context.request_repaint();
             }
         } else {
             self.status(context);
@@ -243,12 +261,9 @@ impl eframe::App for Startup {
     }
 }
 
-fn paint_logo(brand: &Brand, paint: &egui::Painter, rect: egui::Rect) {
-    let side = (rect.height() * 0.16).clamp(60.0, 108.0);
-    brand.paint_mark(
-        paint,
-        egui::Rect::from_center_size(rect.center(), egui::vec2(side, side * 0.774)),
-    );
+fn paint_logo(brand: &Brand, paint: &egui::Painter, rect: egui::Rect, recent: bool) {
+    brand.home(paint, rect);
+    brand.lockup(paint, Brand::home_rect(rect, recent), 1.);
 }
 
 fn system_reduced_motion() -> bool {

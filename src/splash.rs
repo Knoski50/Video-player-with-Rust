@@ -1,5 +1,6 @@
 //! First paint before winit, OpenGL, egui fonts and libmpv are ready.
-use crate::preferences::Preferences;
+use crate::{brand, preferences::Preferences, scene::Scene};
+
 use std::ptr::{null, null_mut};
 use windows_sys::{
     Win32::{
@@ -27,14 +28,15 @@ impl Splash {
             let class = WNDCLASSW {
                 lpfnWndProc: Some(paint),
                 hInstance: instance,
-                hbrBackground: GetStockObject(BLACK_BRUSH) as _,
+
                 lpszClassName: w!("AlaraStartup"),
                 ..std::mem::zeroed()
             };
             if RegisterClassW(&class) == 0 {
                 return None;
             }
-            let [width, height] = settings.size.map(|v| (v * scale).round() as i32);
+            let [width, height] = [settings.size[0].max(560.), settings.size[1].max(360.)]
+                .map(|v| (v * scale).round() as i32);
             let [x, y] = settings
                 .position
                 .map(|p| p.map(|v| (v * scale).round() as i32))
@@ -63,6 +65,18 @@ impl Splash {
             if MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL).is_null() {
                 return None;
             }
+            // The popup has no standard non-client frame. Give it an explicit
+            // rounded region on systems without DWM corner preferences.
+            if !brand::window_style(hwnd) {
+                let diameter = (16. * scale).round() as i32;
+                let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+                if !region.is_null() && SetWindowRgn(hwnd, region, 0) == 0 {
+                    DeleteObject(region);
+                }
+            }
+            brand::DwmSetWindowAttribute(hwnd, 3, &1, 4);
+            let scene = Scene::new(width, height, scale, !settings.recent.is_empty())?;
+            SCENE.with(|slot| slot.replace(Some(scene)));
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             UpdateWindow(hwnd);
             Some(splash)
@@ -74,46 +88,51 @@ impl Drop for Splash {
         // Only the owner destroys this popup. WM_CLOSE is ignored below.
         unsafe {
             DestroyWindow(self.0);
+            SCENE.with(|slot| slot.take());
         }
     }
 }
 
+thread_local! {
+    static SCENE:std::cell::RefCell<Option<Scene>>=const{std::cell::RefCell::new(None)};
+}
+
 unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    // WM_PAINT borrows a DC for this HWND. The icon is a private copy of
-    // resource 101, so release it immediately after drawing.
+    // The scene stays borrowed until StretchDIBits has copied the pixels.
     unsafe {
         match msg {
             WM_CLOSE => 0,
+            WM_ERASEBKGND => 1,
             WM_PAINT => {
                 let mut ps: PAINTSTRUCT = std::mem::zeroed();
                 let dc = BeginPaint(hwnd, &mut ps);
                 let mut rect: RECT = std::mem::zeroed();
                 GetClientRect(hwnd, &mut rect);
-                let scale = GetDpiForWindow(hwnd) as f32 / 96.;
-                let side =
-                    ((rect.bottom as f32 * 0.16).clamp(60. * scale, 108. * scale)).round() as i32;
-                let icon = LoadImageW(
-                    GetModuleHandleW(null()),
-                    std::ptr::without_provenance(101),
-                    IMAGE_ICON,
-                    side,
-                    side,
-                    LR_DEFAULTCOLOR,
-                );
-                if !icon.is_null() {
-                    DrawIconEx(
-                        dc,
-                        (rect.right - side) / 2,
-                        (rect.bottom - side) / 2,
-                        icon,
-                        side,
-                        side,
-                        0,
-                        null_mut(),
-                        DI_NORMAL,
-                    );
-                    DestroyIcon(icon);
-                }
+                SCENE.with(|slot| {
+                    if let Some(scene) = slot.borrow().as_ref() {
+                        let mut info: BITMAPINFO = std::mem::zeroed();
+                        info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+                        info.bmiHeader.biWidth = scene.width;
+                        info.bmiHeader.biHeight = -scene.height;
+                        info.bmiHeader.biPlanes = 1;
+                        info.bmiHeader.biBitCount = 32;
+                        StretchDIBits(
+                            dc,
+                            0,
+                            0,
+                            rect.right,
+                            rect.bottom,
+                            0,
+                            0,
+                            scene.width,
+                            scene.height,
+                            scene.pixels.as_ptr().cast(),
+                            &info,
+                            DIB_RGB_COLORS,
+                            SRCCOPY,
+                        );
+                    }
+                });
                 EndPaint(hwnd, &ps);
                 0
             }

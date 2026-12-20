@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.3
+
+- Startup uses the same Midnight wallpaper, silver Alara logo, and rounded corners as the home screen.
+- The logo stays in place while controls fade in over roughly 200 ms. Windows opening effects are suppressed during the handoff.
+- The existing startup logo and reduced motion preferences still apply.
+
 ## v0.3.2
 
 - Windows now draws the Alara logo before graphics setup. Playback initialization runs in parallel, with no minimum splash time.

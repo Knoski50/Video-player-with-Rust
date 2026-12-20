@@ -58,7 +58,7 @@ pub fn frame(ui: &Ui, view: Rect, alpha: f32) {
     if alpha <= 0.001 {
         return;
     }
-    p.set_opacity(alpha);
+    p.multiply_opacity(alpha);
     for (i, label) in [
         "Minimize",
         if max { "Restore" } else { "Maximize" },

@@ -40,9 +40,10 @@ dependencies = [
 
 [[package]]
 name = "alara"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "eframe",
+ "image",
  "libloading",
  "rand",
  "raw-window-handle",

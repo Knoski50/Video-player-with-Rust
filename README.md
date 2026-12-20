@@ -20,7 +20,7 @@ Playback settings, window geometry, shortcuts, and the latest 40 media entries l
 
 ### Launch screen
 
-After reading window and startup preferences, Windows shows the silver A on black while graphics and playback initialize in parallel. The logo dissolves over the live player in 180 ms without delaying playback. Disable **Settings → Playback → Show logo while starting** to skip the mark. Existing startup preferences carry over. The libmpv client initializes on a worker and the window thread attaches its OpenGL context.
+After reading window and startup preferences, Windows displays the home screen logo and Midnight wallpaper in a rounded window while graphics and playback initialize in parallel. The logo stays in place as home controls fade in over roughly 200 ms. When opening media directly, the same scene fades into playback. Disable **Settings → Playback → Show logo while starting** to skip the mark. Existing startup preferences carry over. The libmpv client initializes on a worker and the window thread attaches its OpenGL context.
 
 ### Motion
 
