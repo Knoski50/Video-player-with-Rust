@@ -5,6 +5,7 @@ mod brand;
 mod effects;
 mod extensions;
 mod files;
+mod folder;
 mod glass;
 mod hotkeys;
 mod mpv;

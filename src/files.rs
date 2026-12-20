@@ -31,7 +31,7 @@ pub(crate) fn extension_matches(path: &Path, extensions: &[&str]) -> bool {
         })
 }
 
-fn local_path(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn local_path(path: &Path) -> Result<PathBuf, String> {
     // Check Windows namespace prefixes before any filesystem access.
     #[cfg(windows)]
     if matches!(path.components().next(), Some(std::path::Component::Prefix(prefix))

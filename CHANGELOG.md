@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.5
+
+- Fixed the stale title, timeline and controls on the home screen after playback ends and the playlist is emptied.
+- Enable **Settings → Playback → Pause on the last video frame** to keep the final frame visible and seek back. This pauses automatic playlist advancement and repeat until you continue manually.
+- **Playlist → Choose file** lists nearby videos with on-demand thumbnails. Select a row to play or use **+** to queue. **Browse elsewhere** still supports multiple files.
+- Smoothed the metallic A in the top-left menu at small sizes.
+- Windows binaries remain unsigned.
+
 ## v0.2.4
 
 - A frameless window with fading minimize, maximize and close buttons. Drag the empty top strip to move or snap, double-click to maximize or restore, and drag the edges to resize.

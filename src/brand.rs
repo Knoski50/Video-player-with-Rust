@@ -24,7 +24,11 @@ impl Brand {
                 [image.width as usize, image.height as usize],
                 &image.rgba,
             );
-            Ok(context.load_texture(name, pixels, TextureOptions::LINEAR))
+            Ok(context.load_texture(
+                name,
+                pixels,
+                TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+            ))
         }
 
         Ok(Self {

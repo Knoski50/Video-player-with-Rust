@@ -27,6 +27,7 @@ enum Phase {
 
 pub(crate) struct App {
     pub extensions: crate::extensions::Extensions,
+    pub folder: Option<crate::folder::Browser>,
     pub wheel: f32,
     pub player: Player,
     pub video: Video,
@@ -95,6 +96,7 @@ impl App {
         let video = Video::new(&player, context)?;
         let mut app = Self {
             extensions: Default::default(),
+            folder: None,
             wheel: 0.,
             player,
             video,
@@ -247,6 +249,10 @@ impl App {
         self.apply_aspect();
     }
 
+    pub fn apply_end_mode(&mut self) {
+        let hold = self.settings.hold_last_frame && self.has_video();
+        self.set_bool("keep-open", hold);
+    }
     pub fn apply_hwdec(&mut self) {
         self.command(&[
             "set",
@@ -437,6 +443,9 @@ impl App {
 
     pub fn remove(&mut self, index: usize) {
         let path = self.playlist.remove(index);
+        if self.phase == Phase::Idle && self.current.as_ref() == Some(&path) {
+            self.current = None;
+        }
         self.shuffled.remove(&path);
         if self.pending.as_ref() == Some(&path) {
             self.pending = None;
@@ -678,6 +687,7 @@ impl App {
             mpv::Event::Loaded if matches!(self.phase, Phase::Loading { .. }) => {
                 self.extensions.pending = true;
                 self.phase = Phase::Ready;
+                self.apply_end_mode();
                 if let Some(path) = &self.current {
                     self.settings.record(path, self.position);
                 }
@@ -713,6 +723,9 @@ impl App {
                 {
                     self.play(context, path);
                 }
+                if self.phase == Phase::Idle && self.playlist.is_empty() {
+                    self.current = None;
+                }
                 self.changed(context);
             }
             mpv::Event::Property(property) => match property {
@@ -726,7 +739,13 @@ impl App {
                 Property::Muted(value) => self.settings.mute = value,
                 Property::Speed(value) => self.settings.speed = value,
                 Property::Subtitles(value) => self.settings.subtitles = value,
-                Property::Tracks(tracks) => self.tracks = tracks,
+                Property::Tracks(tracks) => {
+                    let video = self.has_video();
+                    self.tracks = tracks;
+                    if video != self.has_video() {
+                        self.apply_end_mode();
+                    }
+                }
                 Property::Devices(v) => self.devices = v,
                 Property::Chapters(v) => self.chapters = v,
                 Property::Decoder(name) => self.decoder = name,

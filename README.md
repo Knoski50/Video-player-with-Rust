@@ -78,6 +78,12 @@ For an offline install, download **Alara-AI-Captions.zip** or **Alara-Torrent-Ex
 
 **Updates** are opt-in. Open **Settings → Extensions → Check now**, then **Update and restart**. This downloads the latest stable Windows package from GitHub, checks its SHA-256 against GitHub release metadata, closes Alara, replaces application files and reopens the player. Both installed and portable copies need a writable application folder. Close other copies first. Settings, captions and optional components are preserved. The installed version shown in Windows Apps may still reflect the original installer. Releases are unsigned. Versions through 0.2.2 need one manual upgrade.
 
+### Nearby videos and playback end
+
+**Playlist → Choose file** lists videos in the current local folder, falling back to the first queued or most recent file. Click a row to play or **+** to queue. Only visible rows request thumbnail decoding, one at a time. The player discards the preview cache when the pane closes. Use **Browse elsewhere** for other locations. With no folder history, Choose file opens the file dialog.
+
+**Settings → Playback → Pause on the last video frame** leaves the video loaded and seekable. It takes precedence over automatic advance and repeat. Choose Next to continue to the next video.
+
 ### Subtitle picker
 
 Open **Subtitles** to scan for local files without leaving playback. The menu includes embedded tracks, completed Auto CC results for the same source file, and matching filenames beside the video such as `Film.en.srt`. It also lists subtitles in nearby `Subs`, `Subtitles`, `Captions` and movie-named folders up to four levels deep, including language-only files. For `BDMV/STREAM` video files, Alara also checks the disc root. Shared subtitle folders can include other movies, so check the relative path before selecting. Reopen the menu to refresh or choose **Browse elsewhere** for a different location.

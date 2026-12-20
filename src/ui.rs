@@ -234,6 +234,8 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
             }
             if app.show_playlist {
                 playlist(app, ui, view);
+            } else {
+                app.folder = None;
             }
             let open = glass::animate(
                 context,
@@ -454,7 +456,7 @@ fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, 
     glass::feedback(p, &a, tile, 11, selected(hud, Menu::Quick));
     brand.paint_mark(
         p,
-        Rect::from_center_size(tile.center(), tile.size() * vec2(0.56, 0.51)),
+        Rect::from_center_size(tile.center(), tile.size() * vec2(0.62, 0.56)),
     );
     if a.clicked() {
         app.show_settings = false;
@@ -512,7 +514,7 @@ fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, 
         hud.popup = None;
     }
 
-    if app.current.is_none() && app.playlist.is_empty() {
+    if !app.ready() && !app.loading() && app.playlist.is_empty() {
         return;
     }
     let corner = if app.fullscreen {
@@ -595,7 +597,7 @@ fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, 
     if app.ready() || !app.playlist.is_empty() {
         transport(app, ui, p, view.center() - vec2(0.0, 8.0));
     }
-    if app.current.is_some() || app.ready() {
+    if app.ready() {
         lower_controls(app, ui, p, bounds, hud);
         if let Some((start, delta)) = app.seek_flash {
             let t = start.elapsed().as_secs_f32() / 0.20;
@@ -1442,7 +1444,7 @@ fn context_menu(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
 }
 
 fn playlist(app: &mut App, ui: &mut Ui, view: Rect) {
-    let width = (view.width() * 0.34).clamp(228.0, 330.0);
+    let width = (view.width() * 0.38).clamp(348.0, 445.0);
     let rect = Rect::from_min_max(
         view.right_top() + vec2(-width - 27.0, 82.0),
         view.right_bottom() - vec2(27.0, 104.0),
@@ -1458,7 +1460,11 @@ fn playlist(app: &mut App, ui: &mut Ui, view: Rect) {
         |ui| {
             ui.set_clip_rect(area);
             ui.horizontal(|ui| {
-                ui.heading("Playlist");
+                ui.heading(if app.folder.is_some() {
+                    "Choose file"
+                } else {
+                    "Playlist"
+                });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if glass::label_button(ui, "Close", false, true).clicked() {
                         app.show_playlist = false;
@@ -1466,9 +1472,23 @@ fn playlist(app: &mut App, ui: &mut Ui, view: Rect) {
                     }
                 });
             });
+            if app.folder.is_some() {
+                crate::folder::draw(app, ui);
+                return;
+            }
             ui.horizontal_wrapped(|ui| {
-                if glass::label_button(ui, "Add files…", false, true).clicked() {
-                    app.open(ui.ctx(), Picker::Add);
+                if glass::label_button(ui, "Choose file", false, true).clicked() {
+                    let file = app
+                        .current
+                        .as_ref()
+                        .filter(|p| p.is_absolute())
+                        .or_else(|| app.playlist.first())
+                        .or_else(|| app.settings.recent.first().map(|r| &r.path));
+                    if let Some(dir) = file.and_then(|p| p.parent()).filter(|p| p.is_absolute()) {
+                        app.folder = Some(crate::folder::Browser::new(ui.ctx(), dir.to_owned()));
+                    } else {
+                        app.open(ui.ctx(), Picker::Add);
+                    }
                 }
                 if glass::label_button(ui, "Shuffle", app.settings.shuffle, true).clicked() {
                     app.toggle_shuffle();
@@ -1797,6 +1817,17 @@ fn playback_settings(app: &mut App, ui: &mut Ui) {
         "Resume from previous position",
         &mut app.settings.resume,
     );
+    if toggle(
+        ui,
+        "Pause on the last video frame",
+        &mut app.settings.hold_last_frame,
+    ) {
+        app.apply_end_mode();
+        changed = true;
+    }
+    if app.settings.hold_last_frame {
+        ui.weak("Seek back or choose Next to continue. Automatic advance and repeat are paused.");
+    }
     changed |= toggle(
         ui,
         "Auto-hide playback controls",
