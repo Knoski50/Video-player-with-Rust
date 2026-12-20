@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1
+
+- Volume keys, mute and mouse-wheel volume changes now fade in the volume indicator without revealing the timeline. In fullscreen the slider stays hidden until you use one of these controls.
+- Click **A → Sleep mode** to pause after 5–180 minutes, stop after **Current media** even with repeat enabled, or choose **Off**. This affects playback only.
+- Sound visualizations now work over video. Enabling one adds video processing and can increase CPU use. Choose **Off** to restore normal decoding.
+- Find Auto CC under the glowing **CC** toggle in the bottom-right playback controls.
+
 ## v0.3.0
 
 - Use **A → Picture in picture** for a compact always-on-top player. Click Restore or press Esc to return.

@@ -1,5 +1,5 @@
 #ifndef Version
-#define Version "0.3.0"
+#define Version "0.3.1"
 #endif
 [Setup]
 AppId=Alara.Knoski50

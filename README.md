@@ -47,7 +47,9 @@ Click the A in the upper left. The menu slides back up after 2.5 seconds of inac
 - **Loop** cycles Off, One and All. **A–B loop** sets the first point, then the second, then clears both.
 - **Record clip** marks a starting timestamp in a local file. Choose **Stop and save recording** at a later timestamp. Keep Alara open while FFmpeg saves an MP4 video or FLAC audio file in the recordings folder beside settings. The clip follows source timestamps, so seeking changes the interval. Player effects, overlays and external tracks are excluded. Stop the recording before quitting.
 - **Set frame as wallpaper** on Windows sets the current video frame as a static desktop background. Alara keeps Alara-wallpaper.png beside settings. Other systems save the frame only.
-- **Sound visualization** uses audio-only media. Choose spectrum bars, waveform, spectrogram or Off. Processing runs only while selected and resets on file change. **Stereo mode** selects original, mono, either channel or swapped channels.
+- **A → Sleep mode** opens a picker. Select a minute bubble to pause playback when the timer expires, **Current media** to stop before the next item or repeat, or **Off** to cancel. The timer does not suspend Windows.
+- **Volume** appears with windowed controls. In fullscreen, use the wheel, volume keys or mute to briefly reveal it. These actions leave a hidden timeline hidden.
+- **Sound visualization** works with audio and video. The video overlay adds processing and can increase CPU use. Choose spectrum bars, waveform, spectrogram or Off. Processing runs only while selected and resets on file change. **Stereo mode** selects original, mono, either channel or swapped channels.
 - **End** stops playback and leaves the queue intact. Press it again to restart the first item from zero. Press comma or period to step back or forward one frame. These keys can be reassigned in Settings under Shortcuts.
 
 ## Sound
@@ -100,7 +102,7 @@ Open **Subtitles** to scan for local files without leaving playback. The menu in
 
 ### Auto CC
 
-1. Click **Auto CC** during playback. If prompted, use **Quick install** under **Settings → Extensions** to install Whisper.cpp and Base. Tiny is optional. You can also choose Tiny, Small or Medium and enable English translation.
+1. Click **CC** in the bottom-right controls during playback. If prompted, use **Quick install** under **Settings → Extensions** to install Whisper.cpp and Base. Tiny is optional. You can also choose Tiny, Small or Medium and enable English translation.
 2. The glowing button means Auto CC is on for this and future local files, including after restart. Click again to stop. Alara processes the selected internal audio track locally on CPU. Long files start near the playhead, continue to the end and then fill in earlier sections. Processing takes time. Switching files cancels unfinished work.
 3. Choose **Show SRT and VTT files** in Extensions to copy completed subtitles such as `Night Train.base.srt`. Separate cache folders distinguish files, tracks, models and translation modes. Review transcripts for errors.
 4. To clear the cache, stop Auto CC or wait for completion, then confirm **Settings → Extensions → Delete all generated subtitles**. This turns off Auto CC. Copies outside the cache are unaffected.

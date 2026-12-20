@@ -172,6 +172,7 @@ pub(crate) enum Event {
 
 #[derive(Debug)]
 pub(crate) enum Property {
+    AtEnd,
     Position(f64),
     Duration(f64),
     Paused(bool),
@@ -315,6 +316,7 @@ impl Player {
             (c"hwdec-current", STRING),
             (c"audio-device-list", NODE),
             (c"chapter-list", NODE),
+            (c"eof-reached", FLAG),
         ]
         .into_iter()
         .enumerate()
@@ -433,6 +435,7 @@ fn read_property(index: u64, property: &EventProperty) -> Option<Property> {
         (10, NODE) => Some(Property::Chapters(read_tracks(unsafe {
             &*data.cast::<Node>()
         }))),
+        (11, FLAG) if unsafe { *data.cast::<c_int>() } != 0 => Some(Property::AtEnd),
         (10, 0) => Some(Property::Chapters(Vec::new())),
         (8, 0) => Some(Property::Decoder(String::new())),
         _ => None,

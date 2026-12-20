@@ -1,5 +1,5 @@
 use crate::{
-    app::{App, file_name},
+    app::{App, Sleep, file_name},
     brand::Brand,
     files::Picker,
     glass::{self, Glyph, MOTION, MUTED, SILVER},
@@ -24,6 +24,7 @@ const RATIOS: [(&str, &str); 5] = [
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Menu {
     Quick,
+    Sleep,
     Visual,
     Stereo,
     Devices,
@@ -164,8 +165,7 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
         if steps != 0. {
             app.settings.volume = (app.settings.volume + 5. * f64::from(steps)).clamp(0., 200.);
             app.set_number("volume", app.settings.volume);
-            app.volume_until = Some(Instant::now() + Duration::from_millis(1050));
-            context.request_repaint_after(Duration::from_millis(1050));
+            app.flash_volume(context);
             app.changed(context);
         }
     }
@@ -242,6 +242,18 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
                     brand,
                     &mut hud,
                 );
+            }
+            let active = app.volume_until.is_some_and(|until| Instant::now() < until);
+            let flash = glass::animate(context, hud_id().with("volume flash"), active, 0.16);
+            let opacity = if app.fullscreen || app.pip.is_some() {
+                flash
+            } else {
+                alpha.max(flash)
+            };
+            if opacity > 0.001 && (app.ready() || app.loading() || !app.playlist.is_empty()) {
+                let mut painter = ui.painter().clone();
+                painter.set_opacity(opacity);
+                volume_controls(app, ui, &painter, view, flash > 0.001);
             }
             if app.show_playlist {
                 playlist(app, ui, view);
@@ -432,6 +444,86 @@ fn icon(p: &Painter, ui: &Ui, rect: Rect, icon: IconButton, selected: bool) -> b
     response.on_hover_text(icon.label).clicked()
 }
 
+fn volume_controls(app: &mut App, ui: &Ui, p: &Painter, view: Rect, transient: bool) {
+    let bounds = view.shrink2(vec2((view.width() * 0.032).clamp(18., 31.), 22.));
+    let corner = if app.fullscreen {
+        bounds.right_top()
+    } else if view.width() < 620. {
+        bounds.right_top() + vec2(0., 26.)
+    } else {
+        view.right_top() + vec2(-151., 22.)
+    };
+    let volume = Rect::from_min_size(corner - vec2(180., 0.), vec2(180., 42.));
+    glass::plate(p, volume, 21, false, false);
+    let lane = Rect::from_min_size(volume.min + vec2(16.0, 14.0), vec2(115.0, 14.0));
+    let fraction = (app.settings.volume / 200.0).clamp(0.0, 1.0) as f32;
+    let (response, value) = glass::slider(
+        ui,
+        lane,
+        Id::new("volume slider"),
+        "Volume",
+        fraction,
+        0.025,
+    );
+    glass::rail(
+        p,
+        lane,
+        {
+            let target = value.unwrap_or(fraction);
+            let direct = response.dragged() || ui.ctx().style().animation_time == 0.0;
+            let display = ui.ctx().animate_value_with_time(
+                Id::new("volume display"),
+                target,
+                if direct { 0.0 } else { 0.12 },
+            );
+            if direct { target } else { display }
+        },
+        response.hovered() || response.dragged() || response.has_focus(),
+        4.5,
+    );
+    let response_hover = response.hovered() || response.dragged();
+    if let Some(value) = value {
+        let volume = f64::from((value * 200.0).round());
+        if (app.settings.volume - volume).abs() >= 0.5 {
+            app.set_number("volume", volume);
+            app.changed(ui.ctx());
+        }
+    }
+    if transient || response_hover {
+        let badge = Rect::from_center_size(volume.center_bottom() + vec2(0., 24.), vec2(84., 32.));
+        glass::plate(p, badge, 11, true, true);
+        glass::text(
+            p,
+            badge.center(),
+            Align2::CENTER_CENTER,
+            &format!(
+                "{:.0}%",
+                value.map_or(app.settings.volume, |v| f64::from(v) * 200.)
+            ),
+            14.,
+            SILVER,
+        );
+    }
+    let mute = Rect::from_center_size(volume.right_center() - vec2(23.0, 0.0), vec2(36.0, 34.0));
+    if icon(
+        p,
+        ui,
+        mute,
+        IconButton {
+            id: "mute",
+            label: if app.settings.mute { "Unmute" } else { "Mute" },
+            glyph: if app.settings.mute {
+                Glyph::Muted
+            } else {
+                Glyph::Volume
+            },
+        },
+        false,
+    ) {
+        app.action(ui.ctx(), Action::Mute);
+    }
+}
+
 fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, hud: &mut Hud) {
     if app.pip.is_some() {
         let rect = Rect::from_min_size(view.min + vec2(12., 10.), vec2(87., 30.));
@@ -609,83 +701,6 @@ fn overlays(app: &mut App, ui: &mut Ui, p: &Painter, view: Rect, brand: &Brand, 
         }
         return;
     }
-    let corner = if app.fullscreen {
-        bounds.right_top()
-    } else if view.width() < 620. {
-        bounds.right_top() + vec2(0., 26.)
-    } else {
-        view.right_top() + vec2(-151., 22.)
-    };
-    let volume = Rect::from_min_size(corner - vec2(180., 0.), vec2(180., 42.));
-    glass::plate(p, volume, 21, false, false);
-    let lane = Rect::from_min_size(volume.min + vec2(16.0, 14.0), vec2(115.0, 14.0));
-    let fraction = (app.settings.volume / 200.0).clamp(0.0, 1.0) as f32;
-    let (response, value) = glass::slider(
-        ui,
-        lane,
-        Id::new("volume slider"),
-        "Volume",
-        fraction,
-        0.025,
-    );
-    glass::rail(
-        p,
-        lane,
-        {
-            let target = value.unwrap_or(fraction);
-            let direct = response.dragged() || ui.ctx().style().animation_time == 0.0;
-            let display = ui.ctx().animate_value_with_time(
-                Id::new("volume display"),
-                target,
-                if direct { 0.0 } else { 0.12 },
-            );
-            if direct { target } else { display }
-        },
-        response.hovered() || response.dragged() || response.has_focus(),
-        4.5,
-    );
-    let response_hover = response.hovered() || response.dragged();
-    if let Some(value) = value {
-        let volume = f64::from((value * 200.0).round());
-        if (app.settings.volume - volume).abs() >= 0.5 {
-            app.set_number("volume", volume);
-            app.changed(ui.ctx());
-        }
-    }
-    if app.volume_until.is_some_and(|until| Instant::now() < until) || response_hover {
-        let badge = Rect::from_center_size(volume.center_bottom() + vec2(0., 24.), vec2(84., 32.));
-        glass::plate(p, badge, 11, true, true);
-        glass::text(
-            p,
-            badge.center(),
-            Align2::CENTER_CENTER,
-            &format!(
-                "{:.0}%",
-                value.map_or(app.settings.volume, |v| f64::from(v) * 200.)
-            ),
-            14.,
-            SILVER,
-        );
-    }
-    let mute = Rect::from_center_size(volume.right_center() - vec2(23.0, 0.0), vec2(36.0, 34.0));
-    if icon(
-        p,
-        ui,
-        mute,
-        IconButton {
-            id: "mute",
-            label: if app.settings.mute { "Unmute" } else { "Mute" },
-            glyph: if app.settings.mute {
-                Glyph::Muted
-            } else {
-                Glyph::Volume
-            },
-        },
-        false,
-    ) {
-        app.action(ui.ctx(), Action::Mute);
-    }
-
     if app.ready() || !app.playlist.is_empty() {
         transport(app, ui, p, view.center() - vec2(0.0, 8.0));
     }
@@ -813,39 +828,47 @@ fn auto_cc(app: &mut App, ctx: &egui::Context) {
     }
 }
 fn lower_controls(app: &mut App, ui: &Ui, p: &Painter, bounds: Rect, hud: &mut Hud) {
-    let group = Rect::from_min_size(bounds.right_bottom() - vec2(193.0, 69.0), vec2(193.0, 41.0));
-    let auto = Rect::from_min_size(group.min - vec2(93., 0.), vec2(84., 41.));
+    let group = Rect::from_min_size(bounds.right_bottom() - vec2(238., 69.), vec2(238., 41.));
+    glass::plate(p, group, 20, false, false);
+    let auto = Rect::from_min_size(group.min + vec2(5., 4.), vec2(42., 33.));
     let on = app.settings.auto_cc;
     let response = glass::button(ui, auto, Id::new("auto cc"), "Auto CC", true);
     let tile = glass::pressed(&response, auto);
+    glass::feedback(p, &response, tile, 16, on);
+    let badge = Rect::from_center_size(tile.center(), vec2(25., 18.));
     if on {
         p.add(
             egui::epaint::Shadow {
                 offset: [0, 0],
-                blur: 14,
+                blur: 10,
                 spread: 1,
-                color: glass::ACCENT.gamma_multiply(0.5),
+                color: glass::ACCENT.gamma_multiply(0.55),
             }
-            .as_shape(tile, egui::CornerRadius::same(20)),
+            .as_shape(badge, egui::CornerRadius::same(4)),
         );
+        p.rect_filled(badge, 4, glass::ACCENT);
+    } else {
+        p.rect_stroke(badge, 4, (1.4, SILVER), egui::StrokeKind::Inside);
     }
-    glass::plate(p, tile, 20, on, false);
-    glass::feedback(p, &response, tile, 20, on);
-    if on {
-        p.rect_stroke(tile, 20, (1., glass::ACCENT), egui::StrokeKind::Inside);
-    }
-    p.text(
-        tile.center(),
+    glass::text(
+        p,
+        badge.center(),
         Align2::CENTER_CENTER,
-        "Auto CC",
-        egui::FontId::proportional(14.),
-        SILVER,
+        "CC",
+        12.,
+        if on { Color32::BLACK } else { SILVER },
     );
-    if response.clicked() {
+    if response
+        .on_hover_text(if on {
+            "Auto CC · On"
+        } else {
+            "Auto CC · Off"
+        })
+        .clicked()
+    {
         auto_cc(app, ui.ctx());
     }
-    glass::plate(p, group, 20, false, false);
-    let button = Rect::from_min_size(group.min + vec2(5.0, 4.0), vec2(42.0, 33.0));
+    let button = auto.translate(vec2(45., 0.));
     for (i, menu, glyph, id, label) in [
         (
             0.0,
@@ -907,7 +930,7 @@ fn lower_controls(app: &mut App, ui: &Ui, p: &Painter, bounds: Rect, hud: &mut H
 
     let title_box = Rect::from_min_max(
         bounds.left_bottom() - vec2(0.0, 78.0),
-        pos2(auto.left() - 12.0, bounds.bottom() - 45.0),
+        pos2(group.left() - 12.0, bounds.bottom() - 45.0),
     );
     glass::fitted(
         p,
@@ -990,6 +1013,7 @@ fn rate_label(speed: f64) -> String {
 fn menu_title(menu: Menu) -> &'static str {
     match menu {
         Menu::Quick => "Alara",
+        Menu::Sleep => "Sleep mode",
         Menu::Visual => "Sound visualization",
         Menu::Stereo => "Stereo mode",
         Menu::Devices => "Audio device",
@@ -1005,7 +1029,8 @@ fn menu_title(menu: Menu) -> &'static str {
 
 fn draw_popup(app: &mut App, ui: &mut Ui, view: Rect, hud: &mut Hud, popup: Popup, opacity: f32) {
     let rows = match popup.menu {
-        Menu::Quick => 9,
+        Menu::Quick => 10,
+        Menu::Sleep => 4,
         Menu::Visual => 4,
         Menu::Stereo => 5,
         Menu::Devices => app.devices.len().max(1),
@@ -1275,7 +1300,23 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                 app.set_wallpaper();
                 close_popup(hud, app);
             }
-            let enabled = ready && !app.has_video() && app.tracks.iter().any(|t| t.kind == "audio");
+            let label = format!("Sleep mode   ·   {}   ›", app.sleep.label());
+            let row = menu_row(ui, &label, app.sleep != Sleep::Off, true);
+            if row.clicked() {
+                hud.child = if hud.child.is_some_and(|c| c.menu == Menu::Sleep) {
+                    None
+                } else {
+                    Some(Popup {
+                        menu: Menu::Sleep,
+                        anchor: row.rect,
+                        above: false,
+                        visible: true,
+                        bounds: Rect::NOTHING,
+                    })
+                };
+                context.request_repaint();
+            }
+            let enabled = ready && app.tracks.iter().any(|t| t.kind == "audio");
             submenu(ui, hud, app, Menu::Visual, enabled);
             submenu(ui, hud, app, Menu::Stereo, true);
             if menu_row(
@@ -1296,6 +1337,11 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
             if menu_row(ui, "Sound settings", false, true).clicked() {
                 app.tab = 1;
                 app.show_settings = true;
+                close_popup(hud, app);
+            }
+        }
+        Menu::Sleep => {
+            if sleep_picker(app, ui) {
                 close_popup(hud, app);
             }
         }
@@ -1618,10 +1664,7 @@ fn context_menu(app: &mut App, ui: &mut Ui, hud: &mut Hud) {
             hud,
             app,
             menu,
-            menu != Menu::Visual
-                || (app.ready()
-                    && !app.has_video()
-                    && app.tracks.iter().any(|t| t.kind == "audio")),
+            menu != Menu::Visual || (app.ready() && app.tracks.iter().any(|t| t.kind == "audio")),
         );
     }
     if menu_row(ui, "Settings…", false, true).clicked() {
@@ -2416,30 +2459,93 @@ fn picture(app: &mut App, ui: &mut Ui) {
         app.changed(ui.ctx());
     }
 }
+fn sleep_picker(app: &mut App, ui: &mut Ui) -> bool {
+    let mut pick = None;
+    ui.spacing_mut().item_spacing.y = 5.;
+    let w = (ui.available_width() - 12.) / 3.;
+    for row in [[5, 10, 15], [30, 45, 60], [90, 120, 180]] {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.;
+            for mins in row {
+                let active = matches!(app.sleep,Sleep::Minutes(m,_) if m==mins);
+                if sleep_chip(ui, &format!("{mins} min"), w, active, true) {
+                    pick = Some(Sleep::Minutes(
+                        mins,
+                        Instant::now() + Duration::from_secs(mins * 60),
+                    ));
+                }
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.;
+        if sleep_chip(
+            ui,
+            "Current media",
+            2. * w + 6.,
+            app.sleep == Sleep::Current,
+            app.ready(),
+        ) {
+            pick = Some(Sleep::Current);
+        }
+        if sleep_chip(ui, "Off", w, app.sleep == Sleep::Off, true) {
+            pick = Some(Sleep::Off);
+        }
+    });
+    if let Some(mode) = pick {
+        app.sleep = mode;
+        app.notice(ui.ctx(), format!("Sleep mode · {}", mode.label()));
+        true
+    } else {
+        false
+    }
+}
+fn sleep_chip(ui: &mut Ui, label: &str, width: f32, active: bool, enabled: bool) -> bool {
+    let (id, r) = ui.allocate_space(vec2(width, 27.));
+    let response = glass::button(ui, r, id, label, enabled);
+    let tile = glass::pressed(&response, r);
+    let p = ui.painter();
+    p.rect_filled(
+        tile,
+        14,
+        if active {
+            glass::ACCENT.gamma_multiply(0.22)
+        } else {
+            glass::shade(255, 17)
+        },
+    );
+    p.rect_stroke(
+        tile,
+        14,
+        (
+            1.,
+            if active {
+                glass::ACCENT
+            } else {
+                glass::shade(255, 33)
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    glass::feedback(p, &response, tile, 14, active);
+    glass::text(
+        p,
+        tile.center(),
+        Align2::CENTER_CENTER,
+        label,
+        12.,
+        if enabled { SILVER } else { MUTED },
+    );
+    response.clicked()
+}
 fn tools_panel(app: &mut App, ui: &mut Ui) {
     ui.heading("Media sources");
     if glass::label_button(ui, "Add external audio…", false, app.ready()).clicked() {
         app.open(ui.ctx(), Picker::Audio);
     }
     ui.weak("Torrent playback · install in Extensions, then run Stream Torrent.cmd.");
-    ui.heading("Sleep timer");
-    ui.horizontal_wrapped(|ui| {
-        for mins in [15, 30, 60, 90] {
-            if choice(ui, &format!("{mins} min")) {
-                app.sleep = Some(Instant::now() + Duration::from_secs(mins * 60));
-            }
-        }
-        if choice(ui, "Cancel") {
-            app.sleep = None;
-        }
-    });
-    if let Some(end) = app.sleep {
-        ui.weak(format!(
-            "Pause in {} min",
-            end.saturating_duration_since(Instant::now()).as_secs() / 60 + 1
-        ));
-        ui.ctx().request_repaint_after(Duration::from_secs(30));
-    }
+    ui.heading(format!("Sleep mode · {}", app.sleep.label()));
+    sleep_picker(app, ui);
     if glass::label_button(
         ui,
         "Save playlist · M3U8",

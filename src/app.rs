@@ -25,6 +25,27 @@ enum Phase {
     Stopping { command: u64 },
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Sleep {
+    Off,
+    Minutes(u64, Instant),
+    Current,
+}
+impl Sleep {
+    pub fn label(self) -> String {
+        match self {
+            Self::Off => "Off".into(),
+            Self::Current => "Current media".into(),
+            Self::Minutes(_, due) => format!(
+                "{} min",
+                due.saturating_duration_since(Instant::now())
+                    .as_secs()
+                    .div_ceil(60)
+                    .max(1)
+            ),
+        }
+    }
+}
 pub(crate) struct App {
     pub extensions: crate::extensions::Extensions,
     pub folder: Option<crate::folder::Browser>,
@@ -44,6 +65,7 @@ pub(crate) struct App {
     pub recording: Option<f64>,
     pub visual: usize,
     visual_track: i64,
+    visual_video: Option<i64>,
     pub volume_until: Option<Instant>,
     wallpaper: Option<u64>,
     pub decoder: String,
@@ -60,7 +82,7 @@ pub(crate) struct App {
     pub sound_tab: usize,
     pub torrent: Option<String>,
     pub effects_due: Option<Instant>,
-    pub sleep: Option<Instant>,
+    pub sleep: Sleep,
     pub jump: f64,
     pub points: [Option<f64>; 2],
     pub capture: Option<Action>,
@@ -114,6 +136,7 @@ impl App {
             recording: None,
             visual: 0,
             visual_track: 1,
+            visual_video: None,
             volume_until: None,
             wallpaper: None,
             decoder: String::new(),
@@ -130,7 +153,7 @@ impl App {
             sound_tab: 0,
             torrent: None,
             effects_due: None,
-            sleep: None,
+            sleep: Sleep::Off,
             jump: 0.,
             points: [None; 2],
             capture: None,
@@ -259,7 +282,9 @@ impl App {
         self.command(&[
             "set",
             "hwdec",
-            if self.settings.hwdec {
+            if self.settings.hwdec && self.visual_video.is_some() {
+                "auto-copy"
+            } else if self.settings.hwdec {
                 "auto-safe"
             } else {
                 "no"
@@ -378,6 +403,9 @@ impl App {
         self.begin(context, path, false);
     }
     fn begin(&mut self, context: &egui::Context, path: PathBuf, restart: bool) {
+        if self.sleep == Sleep::Current {
+            self.sleep = Sleep::Off;
+        }
         self.extensions.cancel();
         self.finish_record(context);
         self.clear_visual();
@@ -583,6 +611,12 @@ impl App {
         }
     }
 
+    pub fn flash_volume(&mut self, context: &egui::Context) {
+        let duration = Duration::from_millis(1050);
+        self.volume_until = Some(Instant::now() + duration);
+        context.request_repaint_after(duration);
+    }
+
     pub fn action(&mut self, context: &egui::Context, action: Action) {
         match action {
             Action::Step if self.has_video() => self.command(&["frame-step"]),
@@ -614,8 +648,7 @@ impl App {
             Action::FarBack if self.ready() => self.command(&["seek", "-30", "relative+exact"]),
             Action::FarForward if self.ready() => self.command(&["seek", "30", "relative+exact"]),
             Action::Louder | Action::Quieter => {
-                self.volume_until = Some(Instant::now() + Duration::from_millis(1050));
-                context.request_repaint_after(Duration::from_millis(1050));
+                self.flash_volume(context);
                 let step = if action == Action::Louder { 5.0 } else { -5.0 };
                 self.set_number("volume", (self.settings.volume + step).clamp(0.0, 200.0));
             }
@@ -627,7 +660,10 @@ impl App {
                     self.fullscreen(context, false);
                 }
             }
-            Action::Mute => self.command(&["cycle", "mute"]),
+            Action::Mute => {
+                self.flash_volume(context);
+                self.command(&["cycle", "mute"]);
+            }
             Action::Subtitles => self.command(&["cycle", "sub-visibility"]),
             Action::AudioTrack if self.ready() => {
                 if self.visual != 0 {
@@ -711,7 +747,9 @@ impl App {
                 && (!repeat || hotkeys::can_repeat(action))
             {
                 key.consume(context);
-                self.last_activity = Instant::now();
+                if !matches!(action, Action::Louder | Action::Quieter | Action::Mute) {
+                    self.last_activity = Instant::now();
+                }
                 self.action(context, action);
             }
         }
@@ -744,6 +782,10 @@ impl App {
                 }
                 self.finish_record(context);
                 self.clear_visual();
+                let sleep = self.sleep == Sleep::Current;
+                if sleep {
+                    self.sleep = Sleep::Off;
+                }
                 let advance = eof && self.ready();
                 if advance && let Some(path) = &self.current {
                     self.settings.record(path, 0.0);
@@ -755,7 +797,7 @@ impl App {
                 self.seek_preview = None;
                 if let Some(error) = error {
                     self.message = Some(format!("{}: {error}", self.title()));
-                } else if advance {
+                } else if advance && !sleep {
                     self.next(context, false, true);
                 }
                 if self.phase == Phase::Idle
@@ -775,6 +817,14 @@ impl App {
                 }
                 Property::Duration(value) => self.duration = value.max(0.0),
                 Property::Paused(value) => self.paused = value,
+                Property::AtEnd
+                    if self.ready()
+                        && self.settings.hold_last_frame
+                        && self.has_video()
+                        && self.sleep == Sleep::Current =>
+                {
+                    self.sleep = Sleep::Off
+                }
                 Property::Volume(value) => self.settings.volume = value,
                 Property::Muted(value) => self.settings.mute = value,
                 Property::Speed(value) => self.settings.speed = value,
@@ -918,7 +968,8 @@ impl App {
                 .any(|event| matches!(event, egui::Event::PointerMoved(_)))
                 || input.pointer.any_pressed()
                 || input.pointer.any_released()
-                || input.raw_scroll_delta != egui::Vec2::ZERO
+                || ((self.show_settings || self.show_playlist)
+                    && input.raw_scroll_delta != egui::Vec2::ZERO)
             {
                 self.last_activity = Instant::now();
             }
@@ -953,9 +1004,9 @@ impl App {
                 context.request_repaint_after(due - now);
             }
         }
-        if let Some(due) = self.sleep {
+        if let Sleep::Minutes(_, due) = self.sleep {
             if now >= due {
-                self.sleep = None;
+                self.sleep = Sleep::Off;
                 self.set_bool("pause", true);
             } else {
                 context.request_repaint_after(due - now);
@@ -1198,10 +1249,19 @@ impl App {
         if self.visual != 0 {
             self.command(&["set", "lavfi-complex", ""]);
             self.visual = 0;
+            if let Some(id) = self.visual_video.take() {
+                self.apply_hwdec();
+                if self.ready() {
+                    self.command(&["set", "vid", &id.to_string()]);
+                }
+            }
         }
     }
     pub fn visualize(&mut self, mode: usize) {
         if mode == 0 {
+            if self.visual == 0 {
+                return;
+            }
             self.clear_visual();
             self.command(&["set", "aid", &self.visual_track.to_string()]);
             return;
@@ -1216,16 +1276,42 @@ impl App {
         };
         if self.visual == 0 {
             self.visual_track = track.id;
+            self.visual_video = self
+                .tracks
+                .iter()
+                .find(|t| t.kind == "video" && t.selected)
+                .map(|t| t.id);
+            if self.visual_video.is_some() {
+                self.apply_hwdec();
+            }
         }
-        let filter = match mode {
-            1 => "showfreqs=s=960x540:rate=25:mode=bar:fscale=log:colors=0xACD9FF|0xFFFFFF",
-            2 => "showwaves=s=960x540:rate=25:mode=cline:colors=0xACD9FF|0xFFFFFF",
-            _ => "showspectrum=s=960x540:slide=scroll:color=intensity:scale=log:fps=25",
+        let size = if self.visual_video.is_some() {
+            "320x80"
+        } else {
+            "960x540"
         };
-        let graph = format!(
-            "[aid{}]asplit[ao][analysis];[analysis]{filter},format=yuv420p[vo]",
+        let filter = match mode {
+            1 => format!("showfreqs=s={size}:rate=25:mode=bar:fscale=log:colors=0xACD9FF|0xFFFFFF"),
+            2 => format!("showwaves=s={size}:rate=25:mode=cline:colors=0xACD9FF|0xFFFFFF"),
+            _ => format!("showspectrum=s={size}:slide=scroll:color=intensity:scale=log:fps=25"),
+        };
+        let mut graph = format!(
+            "[aid{}]asplit[ao][analysis];[analysis]{filter}",
             self.visual_track
         );
+        if let Some(id) = self.visual_video {
+            let width = self
+                .tracks
+                .iter()
+                .find(|t| t.kind == "video" && t.id == id)
+                .map(|t| t.width)
+                .filter(|v| *v > 0)
+                .unwrap_or(960);
+            let w = (width / 4).clamp(80, 640) / 8 * 8;
+            graph.push_str(&format!(",scale={w}:{},format=yuva420p,colorchannelmixer=aa=0.8[meter];[vid{id}][meter]overlay=x=W-w-W*0.03:y=H-h-H*0.18:eof_action=pass:repeatlast=0[vo]",w/4));
+        } else {
+            graph.push_str(",format=yuv420p[vo]");
+        }
         self.command(&["set", "lavfi-complex", &graph]);
         self.visual = mode;
     }
