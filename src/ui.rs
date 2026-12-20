@@ -1017,6 +1017,7 @@ fn popup_content(app: &mut App, ui: &mut Ui, hud: &mut Hud, popup: Popup) {
                 },
                 recording,
                 ready
+                    && !app.extensions.updating
                     && app.conversion.is_none()
                     && app.current.as_ref().is_some_and(|p| p.is_absolute()),
             )
@@ -2312,6 +2313,32 @@ fn extensions(app: &mut App, ui: &mut Ui) {
     } else {
         &app.extensions.status
     });
+    ui.heading(format!("Alara {}", env!("CARGO_PKG_VERSION")));
+    if toggle(
+        ui,
+        "Check GitHub for updates at launch",
+        &mut app.settings.update_check,
+    ) {
+        app.changed(&ctx);
+    }
+    ui.horizontal(|ui| {
+        if glass::label_button(ui, "Check now", false, !busy).clicked() {
+            app.extensions.download(&ctx, "update");
+        }
+    });
+    if let Some(tag) = app.extensions.available.clone() {
+        ui.label(format!(
+            "{tag} available · Save your work before restarting."
+        ));
+        let idle = app.recording.is_none() && app.conversion.is_none();
+        if !idle {
+            ui.weak("Finish recording or exporting first.");
+        }
+        if glass::label_button(ui, "Update and restart", true, !busy && idle).clicked() {
+            app.extensions.upgrade(&ctx);
+        }
+    }
+    ui.separator();
     ui.heading("Auto CC");
     let model = MODELS[app.settings.caption_model.min(3)];
     let installed = component("engine").is_file() && component(model).is_file();
@@ -2422,22 +2449,4 @@ fn extensions(app: &mut App, ui: &mut Ui) {
             });
         });
     }
-    ui.heading(format!("Alara {}", env!("CARGO_PKG_VERSION")));
-    if toggle(
-        ui,
-        "Check GitHub for updates at launch",
-        &mut app.settings.update_check,
-    ) {
-        app.changed(&ctx);
-    }
-    ui.horizontal(|ui| {
-        if glass::label_button(ui, "Check now", false, !busy).clicked() {
-            app.extensions.download(&ctx, "update");
-        }
-        if choice(ui, "View releases") {
-            ctx.open_url(egui::OpenUrl::new_tab(
-                "https://github.com/Knoski50/Video-player-with-Rust/releases/latest",
-            ));
-        }
-    });
 }

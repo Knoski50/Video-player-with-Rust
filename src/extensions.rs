@@ -81,6 +81,8 @@ pub fn setup_request() -> Result<bool, String> {
 }
 #[derive(Default)]
 pub struct Extensions {
+    pub available: Option<String>,
+    pub updating: bool,
     pub picker: crate::subtitles::Picker,
     task: Option<Receiver<Result<Output, String>>>,
     pub status: String,
@@ -92,6 +94,8 @@ pub struct Extensions {
     pub last: Option<PathBuf>,
 }
 pub enum Output {
+    Restart,
+    Checked(String),
     Message(String),
     Captions(PathBuf),
 }
@@ -124,6 +128,18 @@ impl Extensions {
             ctx.request_repaint();
         });
     }
+    pub fn upgrade(&mut self, ctx: &egui::Context) {
+        if let Some(tag) = self.available.clone()
+            && !self.busy()
+        {
+            self.updating = true;
+            self.start(
+                ctx,
+                "Downloading and verifying Alara… Keep this window open.",
+                move || update_player(tag),
+            );
+        }
+    }
     pub fn download(&mut self, ctx: &egui::Context, name: &'static str) {
         self.start(
             ctx,
@@ -132,7 +148,13 @@ impl Extensions {
             } else {
                 "Downloading and verifying files…"
             },
-            move || install(name).map(Output::Message),
+            move || {
+                install(name).map(if name == "update" {
+                    Output::Checked
+                } else {
+                    Output::Message
+                })
+            },
         )
     }
     pub fn remove(&mut self, ctx: &egui::Context, name: &'static str) {
@@ -277,7 +299,21 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
     {
         return;
     }
+    app.extensions.updating = false;
     let note = match result {
+        Ok(Output::Checked(version)) => {
+            app.extensions.available = version.starts_with('v').then(|| version.clone());
+            if app.extensions.available.is_some() {
+                format!("Alara {version} available · Settings → Extensions")
+            } else {
+                version
+            }
+        }
+        Ok(Output::Restart) => {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            "Verified · restarting Alara…".into()
+        }
+
         Ok(Output::Captions(srt)) => {
             app.extensions.last = Some(srt.clone());
             if app.extensions.attached.as_ref() != Some(&srt) {
@@ -565,6 +601,56 @@ fn clean(root: &Path) -> std::io::Result<usize> {
         }
     }
     Ok(count)
+}
+
+fn update_player(tag: String) -> Result<Output, String> {
+    use std::io::{BufRead, BufReader};
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    if !exe
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("alara.exe"))
+    {
+        return Err("Restore the filename alara.exe before updating.".into());
+    }
+    let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Missing Windows folder")?)
+        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    let mut helper = hidden(&shell)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            concat!(
+                include_str!("../installer/update.ps1"),
+                "\ntry {Update-Alara} catch {[Console]::WriteLine($_.Exception.Message);exit 1}"
+            ),
+        ])
+        .env_remove("PSModulePath")
+        .env("ALARA_PID", std::process::id().to_string())
+        .env("ALARA_HOME", exe.parent().unwrap())
+        .env("ALARA_VERSION", env!("CARGO_PKG_VERSION"))
+        .env("ALARA_TARGET", tag)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(helper.stdout.take().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).map_err(|e| e.to_string())?;
+    if line.trim() == "READY" {
+        std::thread::spawn(move || {
+            let _ = helper.wait();
+        });
+        Ok(Output::Restart)
+    } else {
+        let _ = helper.wait();
+        Err(if line.trim().is_empty() {
+            "Updater could not start. Check Windows PowerShell.".into()
+        } else {
+            line.trim().into()
+        })
+    }
 }
 
 #[cfg(test)]

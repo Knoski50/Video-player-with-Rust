@@ -6,7 +6,7 @@ $kind = $env:ALARA_COMPONENT
 if ($kind -eq 'update') {
     $latest = Invoke-RestMethod "https://api.github.com/repos/$project/releases/latest" -TimeoutSec 25
     if ([version]($latest.tag_name.TrimStart('v')) -gt [version]$env:ALARA_VERSION) {
-        Write-Output "Alara $($latest.tag_name) is available on GitHub."
+        Write-Output $latest.tag_name
     } else { Write-Output 'Alara is up to date.' }
     return
 }

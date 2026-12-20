@@ -74,7 +74,7 @@ Use **Settings → Extensions** to install or remove a component. The manager ch
 
 For an offline install, download **Alara-AI-Captions.zip** or **Alara-Torrent-Extension.zip** from the matching GitHub release. Verify the checksum, close Alara and extract into the directory containing `alara.exe` (normally `%LOCALAPPDATA%\Programs\Alara`). Merge the components folder. Start Alara and check Extensions. The packs contain the engine with Tiny and a self-contained Python environment respectively. No system Python or pip is needed.
 
-**Update checks** are opt-in. Check now or enable a check each time Alara opens. This contacts the GitHub Releases API for the version number. Use View releases to download the update yourself. Alara never silently replaces the executable.
+**Updates** are opt-in. Open **Settings → Extensions → Check now**, then **Update and restart**. This downloads the latest stable Windows package from GitHub, checks its SHA-256 against GitHub release metadata, closes Alara, replaces application files and reopens the player. Both installed and portable copies need a writable application folder. Close other copies first. Settings, captions and optional components are preserved. The installed version shown in Windows Apps may still reflect the original installer. Releases are unsigned. Versions through 0.2.2 need one manual upgrade.
 
 ### Subtitle picker
 

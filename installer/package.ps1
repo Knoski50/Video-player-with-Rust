@@ -2,6 +2,8 @@ $ErrorActionPreference = "Stop"
 $version = (Select-String '^version = "([^"]+)"' Cargo.toml | Select-Object -First 1).Matches[0].Groups[1].Value
 if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag must match Cargo.toml' }
 Expand-Archive dist/Alara-Windows-x64.zip payload
+powershell.exe -NoProfile -NonInteractive -File ./installer/test-update.ps1
+if ($LASTEXITCODE) {throw "Windows updater test failed"}
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" installer/Alara.iss
 if ($LASTEXITCODE) {throw 'Installer compilation failed'}
 $folder = Join-Path $env:RUNNER_TEMP "Alara smoke test"

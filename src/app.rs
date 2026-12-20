@@ -985,7 +985,7 @@ impl App {
         let Some(input) = self.current.clone().filter(|p| p.is_absolute()) else {
             return;
         };
-        if self.conversion.is_some() {
+        if self.conversion.is_some() || self.extensions.updating {
             return;
         }
         self.convert(ctx, input, ext, self.points, "exports");

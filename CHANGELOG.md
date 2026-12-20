@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.3
+
+- Update from **Settings → Extensions → Check now → Update and restart**. Optional launch checks only notify you.
+- Installed and portable Windows copies download and verify the release in the background. Alara restarts without an installer wizard. Close other copies first and keep Alara open while downloading.
+- Upgrade from v0.2.2 or earlier manually once. Windows builds remain unsigned.
+
 ## v0.2.2
 
 - Open **Subtitles** during playback to choose embedded tracks, matching files and previously generated Auto CC captions directly in Alara.
