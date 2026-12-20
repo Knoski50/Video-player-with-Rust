@@ -29,9 +29,12 @@ function Apply-Alara($stage,$root) {
             if ([IO.File]::Exists($target)) {
                 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($old))
                 [IO.File]::Move($target,$old)
+                $changed.Push($relative)
+                [IO.File]::Move($file.FullName,$target)
+            } else {
+                [IO.File]::Move($file.FullName,$target)
+                $changed.Push($relative)
             }
-            $changed.Push($relative)
-            [IO.File]::Move($file.FullName,$target)
         }
     } catch {
         foreach ($relative in $changed) {
