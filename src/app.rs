@@ -61,11 +61,13 @@ pub(crate) struct App {
     pub position: f64,
     pub duration: f64,
     pub paused: bool,
+    at_end: bool,
     pub tracks: Vec<Track>,
     pub recording: Option<f64>,
     pub visual: usize,
     visual_track: i64,
     visual_video: Option<i64>,
+    pub shortcut: Option<(String, Instant)>,
     pub volume_until: Option<Instant>,
     wallpaper: Option<u64>,
     pub decoder: String,
@@ -132,11 +134,13 @@ impl App {
             position: 0.0,
             duration: 0.0,
             paused: false,
+            at_end: false,
             tracks: Vec::new(),
             recording: None,
             visual: 0,
             visual_track: 1,
             visual_video: None,
+            shortcut: None,
             volume_until: None,
             wallpaper: None,
             decoder: String::new(),
@@ -403,6 +407,8 @@ impl App {
         self.begin(context, path, false);
     }
     fn begin(&mut self, context: &egui::Context, path: PathBuf, restart: bool) {
+        self.at_end = false;
+        self.shortcut = None;
         if self.sleep == Sleep::Current {
             self.sleep = Sleep::Off;
         }
@@ -611,16 +617,16 @@ impl App {
         }
     }
 
-    pub fn flash_volume(&mut self, context: &egui::Context) {
+    pub fn flash_volume(&mut self) {
         let duration = Duration::from_millis(1050);
         self.volume_until = Some(Instant::now() + duration);
-        context.request_repaint_after(duration);
     }
 
     pub fn action(&mut self, context: &egui::Context, action: Action) {
         match action {
             Action::Step if self.has_video() => self.command(&["frame-step"]),
             Action::StepBack if self.has_video() => self.command(&["frame-back-step"]),
+            Action::Next => self.next(context, false, false),
             Action::EndQueue => {
                 if self.ready() || matches!(self.phase, Phase::Loading { .. }) {
                     self.stop(context);
@@ -630,6 +636,12 @@ impl App {
                     self.shuffled.clear();
                     self.begin(context, path, true);
                 }
+            }
+            Action::Play if self.ready() && self.at_end => {
+                self.command(&["seek", "0", "absolute+exact"]);
+                self.set_bool("pause", false);
+                self.at_end = false;
+                self.seek_flash = None;
             }
             Action::Play if self.ready() => self.command(&["cycle", "pause"]),
             Action::Play if !self.loading() => {
@@ -648,7 +660,7 @@ impl App {
             Action::FarBack if self.ready() => self.command(&["seek", "-30", "relative+exact"]),
             Action::FarForward if self.ready() => self.command(&["seek", "30", "relative+exact"]),
             Action::Louder | Action::Quieter => {
-                self.flash_volume(context);
+                self.flash_volume();
                 let step = if action == Action::Louder { 5.0 } else { -5.0 };
                 self.set_number("volume", (self.settings.volume + step).clamp(0.0, 200.0));
             }
@@ -661,7 +673,7 @@ impl App {
                 }
             }
             Action::Mute => {
-                self.flash_volume(context);
+                self.flash_volume();
                 self.command(&["cycle", "mute"]);
             }
             Action::Subtitles => self.command(&["cycle", "sub-visibility"]),
@@ -747,10 +759,56 @@ impl App {
                 && (!repeat || hotkeys::can_repeat(action))
             {
                 key.consume(context);
-                if !matches!(action, Action::Louder | Action::Quieter | Action::Mute) {
-                    self.last_activity = Instant::now();
+                use Action::*;
+                let label = match action {
+                    Louder | Quieter | Mute => {
+                        self.shortcut = None;
+                        None
+                    }
+                    Open | Folder | Exit | Fullscreen | ExitFullscreen | EndQueue => {
+                        self.last_activity = Instant::now();
+                        None
+                    }
+                    _ if !self.ready() => None,
+                    Back => Some("−5 s".into()),
+                    Forward => Some("+5 s".into()),
+                    FarBack => Some("−30 s".into()),
+                    FarForward => Some("+30 s".into()),
+                    Next => None,
+                    Play if self.at_end => Some("Replay".into()),
+                    Play => Some(if self.paused { "Play" } else { "Pause" }.into()),
+                    Step | StepBack if !self.has_video() => None,
+                    Step => Some("+1 frame".into()),
+                    StepBack => Some("−1 frame".into()),
+                    Subtitles => Some(
+                        if self.settings.subtitles {
+                            "Subtitles off"
+                        } else {
+                            "Subtitles on"
+                        }
+                        .into(),
+                    ),
+                    AudioTrack => Some("Next audio track".into()),
+                    SubtitleTrack => Some("Next subtitle track".into()),
+                    Faster | Slower | NormalSpeed => {
+                        let speed = match action {
+                            Faster => self.settings.speed + 0.1,
+                            Slower => self.settings.speed - 0.1,
+                            _ => 1.,
+                        };
+                        Some(format!("{:.2}×", speed.clamp(0.25, 4.)))
+                    }
+                    Screenshot => None,
+                };
+                if let Some(label) = label {
+                    let delay = Duration::from_millis(950);
+                    self.shortcut = Some((label, Instant::now() + delay));
                 }
                 self.action(context, action);
+                if matches!(action, Back | Forward | FarBack | FarForward) {
+                    // Keyboard seeks already have a standalone badge.
+                    self.seek_flash = None;
+                }
             }
         }
     }
@@ -817,13 +875,12 @@ impl App {
                 }
                 Property::Duration(value) => self.duration = value.max(0.0),
                 Property::Paused(value) => self.paused = value,
-                Property::AtEnd
-                    if self.ready()
-                        && self.settings.hold_last_frame
-                        && self.has_video()
-                        && self.sleep == Sleep::Current =>
-                {
-                    self.sleep = Sleep::Off
+                Property::AtEnd(value) => {
+                    self.at_end =
+                        value && self.ready() && self.settings.hold_last_frame && self.has_video();
+                    if self.at_end && self.sleep == Sleep::Current {
+                        self.sleep = Sleep::Off;
+                    }
                 }
                 Property::Volume(value) => self.settings.volume = value,
                 Property::Muted(value) => self.settings.mute = value,

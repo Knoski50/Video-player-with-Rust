@@ -20,7 +20,7 @@ Playback settings, window geometry, shortcuts, and the latest 40 media entries l
 
 ### Launch screen
 
-Alara shows its silver mark on black while the playback engine starts. The logo dissolves over the live player in 180 ms without delaying playback. Disable **Settings → Playback → Show logo while starting** to skip the mark. Existing startup preferences carry over. The libmpv client initializes on a worker and the window thread attaches its OpenGL context.
+After reading window and startup preferences, Windows shows the silver A on black while graphics and playback initialize in parallel. The logo dissolves over the live player in 180 ms without delaying playback. Disable **Settings → Playback → Show logo while starting** to skip the mark. Existing startup preferences carry over. The libmpv client initializes on a worker and the window thread attaches its OpenGL context.
 
 ### Motion
 
@@ -28,7 +28,7 @@ Enable **Settings → Playback → Reduce motion** for instant transitions. Alar
 
 ### Playback controls
 
-The video spans the window beneath floating glass controls. Move the pointer or use a playback shortcut to reveal them. The controls begin fading after 2.5 seconds of inactivity and stay visible while you scrub or use an open menu. Turn this off under **Settings → Playback → Auto-hide playback controls**.
+The video spans the window beneath floating glass controls. Move the pointer to reveal them. Seeking with Left or Right (5 seconds) or Ctrl+Left or Ctrl+Right (30 seconds) shows a fading badge without waking the timeline. The controls begin fading after 2.5 seconds of inactivity and stay visible while you scrub or use an open menu. Turn this off under **Settings → Playback → Auto-hide playback controls**.
 
 The middle circles play or pause and seek 10 seconds in either direction. The existing seek shortcuts still use their original intervals. Drag the thin timeline to scrub, use the slider in the upper-right volume capsule, or click its speaker icon to mute. The lower-right capsule opens subtitles, audio tracks, playback speed, and fullscreen. Right-click the video for previous or next file, stop, frame stepping, aspect ratio, and screenshots.
 
@@ -50,6 +50,7 @@ Click the A in the upper left. The menu slides back up after 2.5 seconds of inac
 - **A → Sleep mode** opens a picker. Select a minute bubble to pause playback when the timer expires, **Current media** to stop before the next item or repeat, or **Off** to cancel. The timer does not suspend Windows.
 - **Volume** appears with windowed controls. In fullscreen, use the wheel, volume keys or mute to briefly reveal it. These actions leave a hidden timeline hidden.
 - **Sound visualization** works with audio and video. The video overlay adds processing and can increase CPU use. Choose spectrum bars, waveform, spectrogram or Off. Processing runs only while selected and resets on file change. **Stereo mode** selects original, mono, either channel or swapped channels.
+- **N** advances to the next playlist item. When holding the last frame, click Play or press Space to replay from zero. Seek back first to resume at your chosen position.
 - **End** stops playback and leaves the queue intact. Press it again to restart the first item from zero. Press comma or period to step back or forward one frame. These keys can be reassigned in Settings under Shortcuts.
 
 ## Sound

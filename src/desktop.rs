@@ -399,7 +399,7 @@ impl Desktop {
                 Event::Button(101) | Event::Media(B::Previous) => a.next(ctx, true, false),
                 Event::Button(103) | Event::Media(B::Next) => a.next(ctx, false, false),
                 Event::Button(102) => a.action(ctx, Action::Play),
-                Event::Media(B::Play) if a.paused && a.ready() => a.set_bool("pause", false),
+                Event::Media(B::Play) if a.paused && a.ready() => a.action(ctx, Action::Play),
                 Event::Media(B::Pause) => a.set_bool("pause", true),
                 Event::Media(B::Stop) => a.stop(ctx),
                 _ => {}

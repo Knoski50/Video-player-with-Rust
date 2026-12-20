@@ -11,8 +11,43 @@ use std::{
     },
 };
 
+pub(crate) struct Launch {
+    engine: Receiver<Result<Player, String>>,
+    notify: mpsc::Sender<egui::Context>,
+    #[cfg(windows)]
+    splash: Option<crate::splash::Splash>,
+}
+
+impl Launch {
+    pub fn begin(_settings: &Preferences) -> Result<Self, String> {
+        #[cfg(windows)]
+        let splash = crate::splash::Splash::show(_settings);
+        let (send, engine) = mpsc::channel();
+        let (notify, window) = mpsc::channel::<egui::Context>();
+        std::thread::Builder::new()
+            .name("alara-playback-init".into())
+            .spawn(move || {
+                let result = Player::new();
+                // Only the worker waits if the renderer isn't ready yet.
+                if let Ok(context) = window.recv() {
+                    let _ = send.send(result);
+                    context.request_repaint();
+                }
+            })
+            .map_err(|error| format!("Cannot start the playback engine: {error}"))?;
+        Ok(Self {
+            engine,
+            notify,
+            #[cfg(windows)]
+            splash,
+        })
+    }
+}
+
 pub(crate) struct Startup {
     brand: Brand,
+    #[cfg(windows)]
+    splash: Option<crate::splash::Splash>,
     #[cfg(windows)]
     desktop: crate::desktop::Desktop,
     dissolve: Option<std::time::Instant>,
@@ -33,6 +68,7 @@ impl Startup {
         settings_path: PathBuf,
         issue: Option<String>,
         paths: Vec<PathBuf>,
+        launch: Launch,
     ) -> Result<Self, String> {
         let context = creation.egui_ctx.clone();
         ui::style(&context);
@@ -41,24 +77,18 @@ impl Startup {
 
         let show_logo = settings.startup_animation;
         let brand = Brand::new(&context)?;
-        let (send, engine) = mpsc::channel();
-        std::thread::Builder::new()
-            .name("alara-playback-init".into())
-            .spawn(move || {
-                let player = Player::new(&context);
-                let _ = send.send(player);
-                context.request_repaint();
-            })
-            .map_err(|error| format!("Cannot start the playback engine: {error}"))?;
+        let _ = launch.notify.send(context);
         Ok(Self {
             #[cfg(windows)]
             desktop: crate::desktop::Desktop::new(creation),
             brand,
+            #[cfg(windows)]
+            splash: launch.splash,
             dissolve: None,
             system_reduced: system_reduced_motion(),
             focused: false,
             first_paint: show_logo.then(|| Arc::new(OnceLock::new())),
-            engine,
+            engine: launch.engine,
             initial_settings: Some((settings, settings_path, issue)),
             paths,
             app: None,
@@ -75,7 +105,10 @@ impl Startup {
             }
         };
         if let Some((settings, path, issue)) = self.initial_settings.take() {
-            match result.and_then(|player| App::new(context, player, settings, path, issue)) {
+            match result.and_then(|mut player| {
+                player.attach(context);
+                App::new(context, player, settings, path, issue)
+            }) {
                 Ok(app) => self.app = Some(app),
                 Err(error) => {
                     eprintln!("Alara: {error}");
@@ -138,6 +171,10 @@ impl eframe::App for Startup {
             .first_paint
             .as_ref()
             .is_some_and(|done| done.get().is_none());
+        #[cfg(windows)]
+        if !waiting_for_frame {
+            self.splash.take();
+        }
         if !waiting_for_frame && self.initial_settings.is_some() {
             // eframe's single Glow viewport makes the window GL context
             // current before update. Only the client handle comes from the worker.

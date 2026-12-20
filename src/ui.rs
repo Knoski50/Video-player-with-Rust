@@ -165,7 +165,7 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
         if steps != 0. {
             app.settings.volume = (app.settings.volume + 5. * f64::from(steps)).clamp(0., 200.);
             app.set_number("volume", app.settings.volume);
-            app.flash_volume(context);
+            app.flash_volume();
             app.changed(context);
         }
     }
@@ -243,7 +243,17 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
                     &mut hud,
                 );
             }
-            let active = app.volume_until.is_some_and(|until| Instant::now() < until);
+            // Each animation frame can supersede an earlier delayed repaint.
+            // Re-arm deadlines until expiry, including when video is paused.
+            let pending = |until: Instant| {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return false;
+                }
+                context.request_repaint_after(left);
+                true
+            };
+            let active = app.volume_until.is_some_and(pending);
             let flash = glass::animate(context, hud_id().with("volume flash"), active, 0.16);
             let opacity = if app.fullscreen || app.pip.is_some() {
                 flash
@@ -254,6 +264,31 @@ pub(crate) fn draw(app: &mut App, context: &egui::Context, brand: &Brand) {
                 let mut painter = ui.painter().clone();
                 painter.set_opacity(opacity);
                 volume_controls(app, ui, &painter, view, flash > 0.001);
+            }
+            let visible = app.ready()
+                && app
+                    .shortcut
+                    .as_ref()
+                    .is_some_and(|(_, until)| pending(*until));
+            let feedback = glass::animate(context, hud_id().with("shortcut"), visible, 0.16);
+            if feedback > 0.001
+                && let Some((label, _)) = &app.shortcut
+            {
+                let mut painter = ui.painter().clone();
+                painter.set_opacity(feedback);
+                let badge = Rect::from_center_size(
+                    pos2(view.center().x, view.top() + view.height() * 0.26),
+                    vec2((label.chars().count() as f32 * 8. + 36.).max(94.), 38.),
+                );
+                glass::plate(&painter, badge, 19, true, true);
+                glass::text(
+                    &painter,
+                    badge.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    15.,
+                    SILVER,
+                );
             }
             if app.show_playlist {
                 playlist(app, ui, view);
@@ -2065,7 +2100,7 @@ fn playback_settings(app: &mut App, ui: &mut Ui) {
         changed = true;
     }
     if app.settings.hold_last_frame {
-        ui.weak("Seek back or choose Next to continue. Automatic advance and repeat are paused.");
+        ui.weak("Play replays the video. Seek back to resume there or use Next to continue. Automatic advance and repeat are paused.");
     }
     changed |= toggle(
         ui,

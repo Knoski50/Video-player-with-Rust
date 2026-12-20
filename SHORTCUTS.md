@@ -5,7 +5,8 @@
 | . | Next frame and pause |
 | , | Previous frame and pause |
 | End | Stop the queue, then press again to restart the first item at zero |
-| Space | Play or pause |
+| N | Play next playlist item |
+| Space | Play or pause. Replay from zero when holding the last frame |
 | Left Arrow | Seek back 5 seconds |
 | Right Arrow | Seek forward 5 seconds |
 | Ctrl + Left Arrow | Seek back 30 seconds |

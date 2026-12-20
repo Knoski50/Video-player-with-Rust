@@ -12,6 +12,8 @@ mod glass;
 mod hotkeys;
 mod mpv;
 mod preferences;
+#[cfg(windows)]
+mod splash;
 mod startup;
 mod subtitles;
 mod ui;
@@ -68,6 +70,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if desktop::forward_queue() {
         return Ok(());
     }
+    let launch = startup::Launch::begin(&settings)?;
     let paths = std::env::args_os()
         .skip(1)
         .filter(|arg| arg != "--enqueue")
@@ -102,6 +105,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 settings_path,
                 issue,
                 paths,
+                launch,
             )?))
         }),
     )?;

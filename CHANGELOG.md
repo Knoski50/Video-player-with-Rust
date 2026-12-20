@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.2
+
+- Windows now draws the Alara logo before graphics setup. Playback initialization runs in parallel, with no minimum splash time.
+- Seek with **Left / Right** (5 seconds) or **Ctrl + Left / Right** (30 seconds). Brief shortcut feedback leaves the hidden timeline alone, even when paused.
+- Press **N** for the next playlist item. Reassign it under **Settings → Shortcuts**.
+- While holding the last frame, click **Play** or press **Space** to replay. Seeking back first lets you resume from that point.
+
 ## v0.3.1
 
 - Volume keys, mute and mouse-wheel volume changes now fade in the volume indicator without revealing the timeline. In fullscreen the slider stays hidden until you use one of these controls.

@@ -172,7 +172,7 @@ pub(crate) enum Event {
 
 #[derive(Debug)]
 pub(crate) enum Property {
-    AtEnd,
+    AtEnd(bool),
     Position(f64),
     Duration(f64),
     Paused(bool),
@@ -216,17 +216,17 @@ impl Track {
 pub(crate) struct Player {
     pub(crate) api: Arc<Api>,
     handle: NonNull<c_void>,
-    _wake: Box<Wake>,
+    _wake: Option<Box<Wake>>,
     next_reply: u64,
 }
 
 // libmpv's client API permits moving a handle across threads. Each Player
-// has a single owner and drains its events on one thread at a time. The boxed
-// wake callback stays at the same address during the handoff. GL is separate.
+// has a single owner and drains its events on one thread at a time. The wake
+// callback is installed after handoff. GL is separate.
 unsafe impl Send for Player {}
 
 impl Player {
-    pub(crate) fn new(context: &eframe::egui::Context) -> Result<Self, String> {
+    pub(crate) fn new() -> Result<Self, String> {
         #[cfg(windows)]
         let library = {
             use libloading::os::windows::{
@@ -254,11 +254,11 @@ impl Player {
         if unsafe { (api.client_api_version)() } >> 16 != 2 {
             return Err("libmpv client API 2 is required".into());
         }
-        let mut player = Self {
+        let player = Self {
             handle: NonNull::new(unsafe { (api.create)() })
                 .ok_or("libmpv could not create a playback engine")?,
             api,
-            _wake: Wake::new(context),
+            _wake: None,
             next_reply: 1,
         };
 
@@ -301,9 +301,6 @@ impl Player {
         player
             .api
             .check(unsafe { (player.api.initialize)(player.raw()) })?;
-        unsafe {
-            (player.api.set_wakeup_callback)(player.raw(), Some(wake), player._wake.pointer());
-        }
         for (index, (name, format)) in [
             (c"time-pos", DOUBLE),
             (c"duration", DOUBLE),
@@ -327,6 +324,15 @@ impl Player {
             player.api.check(result)?;
         }
         Ok(player)
+    }
+
+    pub(crate) fn attach(&mut self, context: &eframe::egui::Context) {
+        let mut callback = Wake::new(context);
+        // Register only after handoff. mpv queues events until the first drain.
+        unsafe {
+            (self.api.set_wakeup_callback)(self.raw(), Some(wake), callback.pointer());
+        }
+        self._wake = Some(callback);
     }
 
     pub(crate) fn raw(&self) -> Handle {
@@ -435,7 +441,7 @@ fn read_property(index: u64, property: &EventProperty) -> Option<Property> {
         (10, NODE) => Some(Property::Chapters(read_tracks(unsafe {
             &*data.cast::<Node>()
         }))),
-        (11, FLAG) if unsafe { *data.cast::<c_int>() } != 0 => Some(Property::AtEnd),
+        (11, FLAG) => Some(Property::AtEnd(unsafe { *data.cast::<c_int>() } != 0)),
         (10, 0) => Some(Property::Chapters(Vec::new())),
         (8, 0) => Some(Property::Decoder(String::new())),
         _ => None,

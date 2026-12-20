@@ -8,6 +8,7 @@ pub(crate) enum Action {
     Play,
     Step,
     StepBack,
+    Next,
     EndQueue,
     Back,
     Forward,
@@ -128,6 +129,11 @@ pub(crate) const SHORTCUTS: &[(Action, &str, Binding)] = &[
         Action::StepBack,
         "Previous frame",
         Binding::new(Key::Comma, false, false),
+    ),
+    (
+        Action::Next,
+        "Next playlist item",
+        Binding::new(Key::N, false, false),
     ),
     (
         Action::EndQueue,
