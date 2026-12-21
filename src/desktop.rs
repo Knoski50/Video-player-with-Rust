@@ -27,7 +27,7 @@ enum Event {
     Button(u32),
     Media(SystemMediaTransportControlsButton),
     Rebuild,
-    Queue(PathBuf),
+    Open(crate::explorer::Open),
 }
 #[derive(Clone)]
 struct Wake(Sender<Event>, egui::Context);
@@ -43,9 +43,8 @@ struct Hook {
     created: u32,
 }
 const KEY: windows::core::PCWSTR = w!("Alara.Queue.v1");
-const MAGIC: usize = 0x414c4152;
 
-// WM_COPYDATA is synchronous. Copy only a bounded UTF-8 path, never commands.
+// WM_COPYDATA is synchronous. Copy only bounded UTF-8 paths, never commands.
 unsafe extern "system" fn proc(
     hwnd: HWND,
     msg: u32,
@@ -65,19 +64,14 @@ unsafe extern "system" fn proc(
         }
         if msg == WM_COPYDATA && lp.0 != 0 {
             let copy = &*(lp.0 as *const COPYDATASTRUCT);
-            if copy.dwData == MAGIC && !copy.lpData.is_null() && (1..=32768).contains(&copy.cbData)
+            if !copy.lpData.is_null()
+                && (1..=crate::explorer::LIMIT).contains(&(copy.cbData as usize))
             {
                 let bytes =
                     std::slice::from_raw_parts(copy.lpData.cast::<u8>(), copy.cbData as usize);
-                if let Ok(s) = std::str::from_utf8(bytes) {
-                    let path = PathBuf::from(s);
-                    if path.is_absolute()
-                        && crate::files::local_path(&path).is_ok()
-                        && crate::files::extension_matches(&path, crate::files::MEDIA)
-                    {
-                        hook.wake.send(Event::Queue(path));
-                        return LRESULT(1);
-                    }
+                if let Some(request) = crate::explorer::Open::decode(copy.dwData, bytes) {
+                    hook.wake.send(Event::Open(request));
+                    return LRESULT(1);
                 }
             }
             return LRESULT(0);
@@ -85,14 +79,14 @@ unsafe extern "system" fn proc(
         DefSubclassProc(hwnd, msg, wp, lp)
     }
 }
-pub fn forward_queue() -> bool {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if args.len() != 2 || args[0] != "--enqueue" {
+pub fn forward_media() -> bool {
+    let args: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    forward_paths(&args)
+}
+fn forward_paths(args: &[PathBuf]) -> bool {
+    if args.is_empty() {
         return false;
     }
-    let Some(s) = args[1].to_str() else {
-        return false;
-    };
     unsafe extern "system" fn find(hwnd: HWND, param: LPARAM) -> BOOL {
         unsafe {
             if !GetPropW(hwnd, KEY).is_invalid() && own_player(hwnd) {
@@ -109,8 +103,11 @@ pub fn forward_queue() -> bool {
         if hwnd.0.is_null() {
             return false;
         }
+        let Some((tag, s)) = crate::explorer::Open::encode(args) else {
+            return false;
+        };
         let copy = COPYDATASTRUCT {
-            dwData: MAGIC,
+            dwData: tag,
             cbData: s.len() as u32,
             lpData: s.as_ptr() as _,
         };
@@ -124,6 +121,12 @@ pub fn forward_queue() -> bool {
             1500,
             Some(&mut result),
         );
+        if result == 1 && tag == crate::explorer::PLAY {
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(hwnd);
+        }
         result == 1
     }
 }
@@ -320,6 +323,7 @@ pub struct Desktop {
     hwnd: HWND,
     hook: Box<Hook>,
     rx: Receiver<Event>,
+    incoming: Vec<crate::explorer::Open>,
     task: Option<ITaskbarList3>,
     added: bool,
     session: Option<Session>,
@@ -355,6 +359,7 @@ impl Desktop {
                 hwnd,
                 hook,
                 rx,
+                incoming: Vec::new(),
                 task,
                 added: false,
                 session: None,
@@ -390,12 +395,7 @@ impl Desktop {
                     self.last = None;
                     self.added = false;
                 }
-                Event::Queue(path) => {
-                    if !a.playlist.contains(&path) {
-                        a.playlist.push(path);
-                        a.notice(ctx, "Added to playlist".into());
-                    }
-                }
+                Event::Open(request) => self.incoming.push(request),
                 Event::Button(101) | Event::Media(B::Previous) => a.next(ctx, true, false),
                 Event::Button(103) | Event::Media(B::Next) => a.next(ctx, false, false),
                 Event::Button(102) => a.action(ctx, Action::Play),
@@ -403,6 +403,22 @@ impl Desktop {
                 Event::Media(B::Pause) => a.set_bool("pause", true),
                 Event::Media(B::Stop) => a.stop(ctx),
                 _ => {}
+            }
+        }
+        // Finish any earlier startup file selection before appending to it.
+        if !a.resolving_files() {
+            let mut target = None;
+            let count = a.playlist.len();
+            for request in self.incoming.drain(..) {
+                if let Some(path) = request.append(&mut a.playlist) {
+                    target = Some(path);
+                }
+            }
+            if let Some(path) = target {
+                a.play(ctx, path);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            } else if a.playlist.len() > count {
+                a.notice(ctx, "Added to playlist".into());
             }
         }
         let ready = a.ready();
@@ -592,4 +608,77 @@ pub fn explorer(enable: bool) -> Result<()> {
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
     }
     Ok(())
+}
+
+#[test]
+fn explorer_process_handoff() {
+    use std::time::{Duration, Instant};
+    const CHILD: &str = "ALARA_TEST_FORWARD_PATH";
+    if let Some(path) = std::env::var_os(CHILD) {
+        assert!(forward_paths(&[PathBuf::from(path)]));
+        return;
+    }
+    let path = std::env::temp_dir().join(format!("Alara handoff {}.mkv", std::process::id()));
+    let file = std::fs::File::create_new(&path).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let hook = Box::new(Hook {
+        wake: Wake(tx, egui::Context::default()),
+        created: 0,
+    });
+    // A hidden top-level window exercises enumeration and the actual
+    // subclass callback without a display driver or playback engine.
+    unsafe {
+        let hwnd = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            w!("Alara test"),
+            WS_POPUP,
+            0,
+            0,
+            1,
+            1,
+            HWND::default(),
+            HMENU::default(),
+            HINSTANCE::default(),
+            None,
+        )
+        .unwrap();
+        SetWindowSubclass(hwnd, Some(proc), 1, (&*hook as *const Hook) as usize)
+            .ok()
+            .unwrap();
+        SetPropW(hwnd, KEY, HANDLE(1usize as _)).unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "desktop::explorer_process_handoff"])
+            .env(CHILD, &path)
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let status = loop {
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, HWND::default(), 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&msg);
+            }
+            if let Some(exit) = child.try_wait().unwrap() {
+                break exit;
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                break child.wait().unwrap();
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let _ = RemovePropW(hwnd, KEY);
+        let _ = RemoveWindowSubclass(hwnd, Some(proc), 1);
+        DestroyWindow(hwnd).unwrap();
+        drop(file);
+        std::fs::remove_file(&path).unwrap();
+        assert!(status.success());
+    }
+    let Event::Open(open) = rx.try_recv().expect("expected a forwarded file") else {
+        panic!("wrong event")
+    };
+    let old = PathBuf::from("existing.mp4");
+    let mut queue = vec![old.clone()];
+    assert_eq!(open.append(&mut queue), Some(path.clone()));
+    assert_eq!(queue, [old, path]);
 }

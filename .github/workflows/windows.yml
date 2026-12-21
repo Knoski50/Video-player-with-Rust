@@ -39,6 +39,16 @@ jobs:
           cd dist
           unzip -tq Alara-Windows-x64.zip
           sha256sum *.zip > SHA256SUMS.txt
+      - name: Build Windows Explorer tests
+        run: |
+          cargo test --locked --release --target x86_64-pc-windows-gnu --no-run --message-format=json > "$RUNNER_TEMP/tests.json"
+          test_exe=$(jq -r 'select(.profile.test == true and .target.name == "alara" and .executable != null) | .executable' "$RUNNER_TEMP/tests.json")
+          cp "$test_exe" "$RUNNER_TEMP/ExplorerTests.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ExplorerTests
+          path: ${{ runner.temp }}/ExplorerTests.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Alara-Windows
@@ -56,6 +66,14 @@ jobs:
         with:
           name: Alara-Windows
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExplorerTests
+          path: tests-bin
+      - name: Verify Explorer handoff between Windows processes
+        run: |
+          $p = Start-Process -FilePath ./tests-bin/ExplorerTests.exe -ArgumentList 'explorer' -Wait -PassThru
+          if ($p.ExitCode) { throw "Explorer handoff tests failed" }
       - name: Build and test installer and offline packs
         run: ./installer/package.ps1
       - uses: actions/upload-artifact@v4

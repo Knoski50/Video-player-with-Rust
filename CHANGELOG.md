@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.4
+
+- Opening a local video or audio file from Explorer now switches the running Alara player to that file and keeps the current playlist. The forwarding process exits before loading the playback engine.
+- Opening a file already in the playlist selects it without adding another copy. **Add to Alara playlist** still queues files without interrupting playback.
+
 ## v0.3.3
 
 - Startup uses the same Midnight wallpaper, silver Alara logo, and rounded corners as the home screen.

@@ -5,6 +5,8 @@ mod brand;
 #[cfg(windows)]
 mod desktop;
 mod effects;
+#[cfg(any(windows, test))]
+mod explorer;
 mod extensions;
 mod files;
 mod folder;
@@ -54,6 +56,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if extensions::setup_request()? {
         return Ok(());
     }
+    #[cfg(windows)]
+    if desktop::forward_media() {
+        return Ok(());
+    }
     let executable = std::env::current_exe()?;
     let override_path = std::env::var_os("ALARA_SETTINGS")
         .or_else(|| std::env::var_os("STILL_SETTINGS"))
@@ -68,10 +74,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         &settings_path
     };
     let (settings, issue) = preferences::Preferences::load(load_path);
-    #[cfg(windows)]
-    if desktop::forward_queue() {
-        return Ok(());
-    }
     let launch = startup::Launch::begin(&settings)?;
     let paths = std::env::args_os()
         .skip(1)

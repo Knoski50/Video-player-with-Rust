@@ -345,6 +345,11 @@ impl App {
         }
     }
 
+    #[cfg(windows)]
+    pub fn resolving_files(&self) -> bool {
+        self.request.is_some()
+    }
+
     fn resolve_files(&mut self, context: &egui::Context) {
         let files = self.request.as_ref().map(Receiver::try_recv);
         match files {
